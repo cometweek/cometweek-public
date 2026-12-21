@@ -1,60 +1,114 @@
 ---
 paths:
-  - "backend/**"
+  - "backend/titanic/**"
 ---
 
-# 범용 머신러닝(ML) 파이프라인 개발 규칙
+# Machine Learning Rules
 
-백엔드의 머신러닝 학습·추론 모듈을 작성하거나 수정할 때 따르는 공통 아키텍처와 코드 규칙이다.
-특정 데이터셋이나 도메인에 묶이지 않는 범용 구조를 유지한다.
+각 절은 일반 원칙을 먼저 쓰고, `backend/titanic`에 어떻게 적용되는지를 **적용**에 정리한다.
 
-## 1. 계층별 디렉터리 책임 (Layered Architecture)
+## 1. Pipeline
 
-| 디렉터리 / 파일 | 역할과 책임 |
-|---|---|
-| `data/` | 원본 데이터셋 저장소. 코드 실행 중 원본 파일을 고치거나 덮어쓰지 않는다. |
-| `model/` | 도메인 엔티티와 피처 변환 규칙(`from_row`, `to_features`). 원시 데이터를 모델 입력 피처로 바꾸는 규칙은 이곳에만 둔다. |
-| `service/` | 데이터 로드·검증(`extract_service`)과 파이프라인 흐름 제어(Context). 알고리즘 세부 구현은 알지 못한다. |
-| `strategy/` | `LearningStrategy` 추상 클래스와 알고리즘별 구현체. 모델 생성과 공통 전처리 파이프라인 결합만 책임진다. |
-| `controller/` | FastAPI Router. 요청 검증, Service 호출, 도메인 예외를 HTTP 상태 코드로 바꾸는 일만 한다. ML 비즈니스 로직을 두지 않는다. |
-| `test_*.py` | 파이프라인 단위 테스트와 통합 테스트. |
+- 데이터 수집, 전처리, 모델링, 학습, 평가, 예측, 결과 출력을 단계별로 분리한다.
+- 각 단계의 선행 조건을 명확히 정의한다. 조건을 어기면 예외를 발생시킨다.
+- 데이터나 전략이 바뀌면 그에 의존하는 결과를 초기화한다.
 
-## 2. 파이프라인 실행 순서와 상태 검증
+**적용** (`service/titanic_service.py`의 `TitanicService`)
 
-모든 ML 서비스(Context)는 아래 순서를 지킨다. 앞 단계 없이 다음 단계를 호출하면 반드시 `RuntimeError`를 던진다.
+| 단계 | 메서드 | 선행 조건 |
+|---|---|---|
+| 수집 | `extract_service.read_train()`, `read_csv("test.csv")` | 없음 |
+| 전처리 | `preprocess()` | 없음 |
+| 모델링 | `modeling(strategy)` | 없음 |
+| 학습·평가 | `learning(strategy=None)` | `preprocess()` |
+| 예측 | `postprocessing(strategy=None)` | `preprocess()`와 전략 선택 |
+| 결과 출력 | `submit(output_path=None)` | `postprocessing()` |
 
-1. **`preprocess()`**: 원본 데이터를 읽고 도메인 모델의 변환 메서드로 `train`, `test`, `label`, `ids`를 만든다. 기존 `estimator`와 `predictions`는 초기화한다.
-2. **`modeling(strategy)`**: 사용할 학습 전략(`LearningStrategy`)을 고르거나 바꾼다. 기존 `estimator`와 `predictions`는 초기화한다.
-3. **`learning(strategy=None)`**: 교차검증으로 성능을 평가한다(스코어링). 전략을 지정하면 그 전략만, 지정하지 않으면 등록된 전략을 모두 평가해 `{strategy_name: score}`를 돌려준다.
-4. **`postprocessing(strategy=None)`**: 선택한 전략의 파이프라인을 `train` 전체로 최종 학습(`fit`)하고 `test`를 예측해 돌려준다. 선택한 전략이 없으면 `RuntimeError`를 던진다.
-5. **`submit(output_path=None)`**: 플랫폼이나 클라이언트가 요구하는 형식(예: `[{"id", "prediction"}]`)으로 결과를 바꿔 돌려주고, 경로를 주면 파일로도 저장한다.
+- 선행 조건을 어기면 `RuntimeError`가 발생한다.
+- `preprocess()`나 `modeling()`을 다시 호출하면 `estimator`와 `predictions`를 `None`으로 되돌린다.
 
-## 3. 피처 엔지니어링과 데이터 누수 방지
+## 2. Preprocessing
 
-- **단일 진실 공급원(SSOT)**: 학습 피처 목록(`FEATURE_COLUMNS`), 결측치 판정 함수(`_is_missing`), 파생 변수 생성 로직은 `model/` 계층 한 곳에서만 관리한다.
-- **데이터 누수(Data Leakage) 차단**: 스케일링(`StandardScaler`), 인코딩(`OneHotEncoder`), 결측치 대치(`SimpleImputer`)처럼 데이터에서 통계량을 학습하는 전처리는 반드시 `sklearn.pipeline.Pipeline`과 `ColumnTransformer` 안에 넣어, 교차검증 폴드마다 따로 `fit`되게 한다.
-  - 반대로 `model/`의 `to_features()`에는 고정 규칙(매핑표, 고정 구간 경계)만 둔다. 전체 데이터의 평균·중앙값 같은 통계량을 `model/`에서 계산하지 않는다.
-- **미지 범주 처리**: 범주형 인코더에는 `handle_unknown="ignore"`를 줘서, 추론 때 처음 보는 범주가 들어와도 파이프라인이 멈추지 않게 한다.
-- **피처 동기화**: 학습 피처를 추가·제거할 때는 `to_features()`, `FEATURE_COLUMNS`, 전처리 파이프라인의 컬럼 지정, 데이터 프로파일링 메타데이터를 함께 고친다.
+- 피처 인코딩 로직을 중복 구현하지 않는다.
+- 데이터의 특성(측정 척도)과 알고리즘에 맞는 전처리를 고른다.
+- 전처리 과정에서 데이터 누수가 생기지 않게 한다.
+- 학습과 추론에 같은 전처리 규칙을 적용한다.
 
-## 4. 학습 전략(Strategy)과 재현성 규칙
+**적용**
+- 인코딩은 `model/titanic_model.py`의 `TitanicModel.encode_*`에만 둔다. train과 test 모두 `from_row(row).to_features()`를 거친다.
+  - 피처는 6개이고 열 순서는 `FEATURE_COLUMNS`를 따른다: `Pclass`, `Gender`, `Title`, `AgeGroup`, `FareBand`, `Embarked`
+  - 결측치 규칙: Embarked는 S(1), Fare는 하(3), Age는 "모름"(0)
+- 척도별 변환은 `LearningStrategy.create_pipeline()`의 `ColumnTransformer`에서 한다.
+  - 명목형 `Gender`, `Title`, `Embarked` → `OneHotEncoder(handle_unknown="ignore")`
+  - 서열형 `Pclass`, `AgeGroup`, `FareBand` → `StandardScaler()`
+- 누수 방지: 스케일러와 인코더를 `Pipeline` 안에 두어 교차검증 폴드마다 학습 폴드에만 fit한다. test.csv로 통계를 계산하지 않는다. FareBand 경계값(26.0, 8.6625)은 train.csv에서 구한 고정 상수다.
+- 인코딩이 끝난 train/test에는 결측치가 없어야 한다.
 
-- **개방-폐쇄 원칙(OCP)**: 새 알고리즘은 `LearningStrategy`를 상속해 `name` 속성과 `create_model()`만 구현하고 전략 목록에 등록한다. 파이프라인 흐름(Context의 메서드)은 고치지 않는다.
-- **재현성 보장**: 난수를 쓰는 모든 모델, 데이터 분할기(`KFold`, `train_test_split`), 샘플러에 같은 시드(`random_state=42`)를 명시한다.
-- **공통 전처리 일관성**: 알고리즘끼리 공정하게 비교하도록 `create_pipeline()`이 제공하는 같은 전처리기를 공유한다. 밀집 배열이 필요한 모델이 있으면 `sparse_threshold=0.0`을 준다.
-- **엄격한 검증**: `cross_val_score` 같은 평가에는 `error_score="raise"`를 줘서 학습 실패가 `NaN`으로 숨지 않게 한다. 분류 문제에서 클래스 불균형이 있으면 `StratifiedKFold`를 기본으로 쓴다.
+## 3. Design Pattern
 
-## 5. 예외 처리와 API 통신 규약
+- 알고리즘을 교체하고 비교할 때는 전략 패턴을 쓴다.
+- 공통 처리와 알고리즘별 구현을 분리한다.
+- 서비스 코드가 특정 알고리즘에 직접 결합되지 않게 한다.
 
-- **명시적 실패**: 파일 누락, 스키마 불일치, 빈 데이터 같은 데이터 계층의 결함은 도메인 전용 예외(예: `DataValidationError`)로 던지고, Router에서 알맞은 HTTP 에러(400 또는 500)로 바꾼다. 실패를 성공으로 처리하지 않는다.
-- **네이밍 컨벤션**: 내부 DataFrame 컬럼명은 원본 데이터 스키마를 따라도 되지만, 외부 API로 나가는 JSON 응답 키는 모두 `snake_case` 영문으로 바꿔서 돌려준다. 변환은 Service 계층에서 한다(CLAUDE.md 규칙).
+**적용** (`strategy/`)
+- `LearningStrategy`(`learning_stragtegy.py`)가 공통 처리를 맡는다: `create_pipeline()`(전처리 + 모델)과 `execute()`(평가).
+- 하위 전략은 `__init__`에서 `super().__init__("이름")`을 호출하고 `create_model()`만 구현한다.
+- `TitanicService`는 `LearningStrategy` 타입에만 의존한다. 새 전략은 `TitanicService.strategies`에 등록한다.
+- 현재 전략은 DecisionTree, RandomForest, LogisticRegression, NaiveBayes, SVM, XGBoost 6개다.
 
-## 6. 회귀 검증과 테스트 규칙
+## 4. Training and Evaluation
 
-- **베이스라인 비교**: 피처, 전처리, 하이퍼파라미터를 바꾼 뒤에는 반드시 변경 전 교차검증 기준 점수(Baseline)와 비교해 성능이 떨어지지 않았는지 확인하고 결과를 보고한다. 기준 점수가 바뀌면 해당 도메인 디렉터리의 `README.md` 기준 점수 표를 갱신한다.
-- **필수 테스트 항목 (`pytest`)**:
-  - **전처리 검증**: 입출력 행·열 크기(`shape`), 타깃 레이블의 유효성, 변환 후 `NaN`이 남아 있는지
-  - **스코어링 검증**: 단일 전략 평가와 전체 전략 평가가 모두 동작하는지, 점수가 정상 범위인지
-  - **추론 검증**: 예측 개수, 출력 타입·범위, `estimator`와 `predictions`가 저장되는지
-  - **상태 위반 검증**: `preprocess()` 전 `learning()`, `modeling()` 전 `postprocessing()`을 부르면 `RuntimeError`가 나는지
-- 테스트는 실제로 실행해서 통과를 확인한 뒤 완료로 보고한다. 실행하지 못했으면 사유와 함께 보고한다.
+- 재현 가능한 실험 환경을 구성한다.
+- 문제 유형에 맞는 검증 방식과 평가 지표를 고른다.
+- 알고리즘은 같은 검증 조건에서 비교한다.
+- 기준 모델(Baseline)과 성능을 비교한다.
+
+**적용**
+- 재현성: 모델과 교차검증 모두 `random_state=42`로 고정한다.
+- 이진 분류이므로 검증은 `StratifiedKFold(n_splits=5, shuffle=True, random_state=42)`, 지표는 `accuracy`로 한다. `error_score="raise"`로 실패를 숨기지 않는다.
+- 모든 전략은 `LearningStrategy.execute()` 하나로 평가한다. 전략별로 검증 방식을 바꾸지 않는다.
+- Baseline은 다수 클래스(사망) 비율 약 0.616이다. 이 값을 크게 넘지 못하는 전략은 원인을 분석한다.
+
+## 5. Testing
+
+- 파이프라인을 단계별로 테스트한다.
+- 입력과 출력의 형태와 유효성을 검증한다.
+- 잘못된 실행 순서와 예외 상황을 검증한다.
+- 테스트 사이의 상태 의존성을 최소화한다.
+- 근거 없는 성능 하한을 두지 않는다.
+
+**적용** (`titanic/test_titanic.py`)
+- `backend`에서 실행한다: `python -m pytest titanic/test_titanic.py -v -s`
+- import는 `titanic.` 패키지 경로를 쓴다.
+- 요청한 단계까지만 테스트한다. 예를 들어 "후처리까지"라면 `submit()`은 제외한다.
+- 형태와 유효성
+  - preprocess: train 891×6, test 418×6, label 891개, test_ids 418개, 결측치 없음
+  - learning: 전략명 집합이 `strategies`와 같고 점수가 0~1 사이다. 전략을 하나 선택하면 그 전략만 평가한다.
+  - postprocessing: 예측값이 418개이고 모두 0/1이다. `predictions`와 `estimator`가 저장된다.
+- 실행 순서 위반은 새로 만든 `TitanicService`로 `RuntimeError`를 검증한다.
+- 상태 의존성: 비용이 큰 `preprocess()`는 module fixture에서 공유한다. 각 테스트는 시작할 때 `modeling()`으로 자기 전략을 직접 설정하고, 앞 테스트의 상태에 기대지 않는다.
+- 성능 하한: 근거 없이 하한(예: 0.7)을 걸지 않는다. 점수는 `-s`로 출력해서 확인하고, 기준이 필요하면 사용자와 먼저 정한다.
+
+## 6. Experiment
+
+- 데이터, 피처, 모델, 파라미터, 평가 결과를 기록한다.
+- 코드 변경 전후의 성능 차이를 보고한다.
+- 성능이 낮으면 원인을 분석하고 개선 방향을 제안한다.
+
+**적용**
+- 피처, 전처리, 전략을 바꾸면 아래 표에 측정일과 함께 새 행이나 새 표를 추가하고, 변경 전후 차이를 보고한다.
+
+### 실험 기록
+
+**2026-12-16**: train.csv 891행, 피처 6개(위 2절), 기본 하이퍼파라미터 + `random_state=42`, 5-fold 정확도
+
+| 전략 | 정확도 | Baseline 대비 |
+|---|---|---|
+| SVM | 0.8260 | +0.210 |
+| XGBoost | 0.8159 | +0.200 |
+| RandomForest | 0.8148 | +0.199 |
+| LogisticRegression | 0.8137 | +0.198 |
+| DecisionTree | 0.8059 | +0.190 |
+| NaiveBayes | 0.6328 | +0.017 |
+
+- 낮은 성능 분석: NaiveBayes(GaussianNB)는 원-핫으로 만든 0/1 피처에 정규분포 가정을 적용하므로 피처와 모델이 맞지 않는다. 개선 방향으로 `CategoricalNB`(원-핫 없이 정수 인코딩 사용)나 `BernoulliNB` 사용을 검토한다. 아직 적용하지 않았다.

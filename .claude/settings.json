@@ -6,7 +6,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "python \"$CLAUDE_PROJECT_DIR/.claude/hooks/py_class_skeleton.py\"",
+            "command": "python \"$CLAUDE_PROJECT_DIR/.claude/hooks/naming_convention.py\"",
             "timeout": 30
           }
         ]

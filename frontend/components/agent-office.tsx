@@ -9,7 +9,7 @@ import { cn } from "@/lib/utils";
 
 type AnimalKey = "squirrel" | "bear" | "rabbit" | "cat" | "fox" | "penguin" | "owl";
 type StatusKey = "working" | "meeting" | "reviewing" | "break";
-type RoleIconKey = "mail";
+type RoleIconKey = "mail" | "saju";
 
 type AgentMember = {
   agent_id: string;
@@ -355,6 +355,13 @@ function RoleIcon({ icon }: { icon: RoleIconKey }) {
           <rect x={-22} y={-15} width={44} height={30} rx={3} fill="#ffffff" stroke="#c0504d" strokeWidth={2} />
           <path d="M-22,-13 L0,4 L22,-13" fill="none" stroke="#c0504d" strokeWidth={2} strokeLinejoin="round" />
           <circle cx={0} cy={4} r={5} fill="#e11d48" />
+        </g>
+      );
+    case "saju":
+      return (
+        <g transform="translate(-76 -44) rotate(-8) scale(1.25)">
+          <rect x={-15} y={-19} width={30} height={38} rx={3} fill="#312e81" stroke="#fbbf24" strokeWidth={2} />
+          <path d="M0,-10 L8.7,5 L-8.7,5 Z M0,10 L-8.7,-5 L8.7,-5 Z" fill="none" stroke="#fbbf24" strokeWidth={2} strokeLinejoin="round" />
         </g>
       );
   }

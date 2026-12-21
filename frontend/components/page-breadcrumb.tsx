@@ -18,6 +18,11 @@ const SEGMENT_LABELS: Record<string, string> = {
   "train-data": "학습 데이터",
 };
 
+// 같은 주소 칸이라도 위치에 따라 이름이 다른 페이지는 전체 주소로 이름을 정한다.
+const PATH_LABELS: Record<string, string> = {
+  "/admin/saju": "사주 관리",
+};
+
 /** 홈을 뺀 모든 페이지 위에 "홈 > 관리자 > 메일 관리" 같은 경로를 보여준다. */
 export function PageBreadcrumb() {
   const pathname = usePathname();
@@ -26,10 +31,13 @@ export function PageBreadcrumb() {
 
   const crumbs = [
     { href: "/", label: "홈" },
-    ...segments.map((segment, index) => ({
-      href: `/${segments.slice(0, index + 1).join("/")}`,
-      label: SEGMENT_LABELS[segment] ?? decodeURIComponent(segment),
-    })),
+    ...segments.map((segment, index) => {
+      const href = `/${segments.slice(0, index + 1).join("/")}`;
+      return {
+        href,
+        label: PATH_LABELS[href] ?? SEGMENT_LABELS[segment] ?? decodeURIComponent(segment),
+      };
+    }),
   ];
 
   return (

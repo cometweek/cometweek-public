@@ -1,9 +1,7 @@
 "use client";
 
-import { useEffect } from "react";
 import Image from "next/image";
 import Link from "next/link";
-import { useRouter } from "next/navigation";
 import { Calendar, Cctv, ImageIcon } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import {
@@ -64,21 +62,8 @@ const PROJECT_CARDS = [
 ] as const;
 
 export function MainHome({ heroImageAvailable }: { heroImageAvailable: boolean }) {
-  const router = useRouter();
-  const loggedIn = useAppStore((state) => state.loggedIn);
-  const authHydrated = useAppStore((state) => state.authHydrated);
   const dateValue = useAppStore((state) => state.dateValue);
   const setDateValue = useAppStore((state) => state.setDateValue);
-
-  useEffect(() => {
-    if (authHydrated && loggedIn) {
-      router.replace("/admin");
-    }
-  }, [authHydrated, loggedIn, router]);
-
-  if (authHydrated && loggedIn) {
-    return null;
-  }
 
   return (
     <main className="flex min-w-0 flex-1 gap-6">

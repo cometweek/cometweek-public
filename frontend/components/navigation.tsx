@@ -2,7 +2,7 @@
 
 import Image from "next/image";
 import Link from "next/link";
-import { useRouter } from "next/navigation";
+import { usePathname, useRouter } from "next/navigation";
 import {
   ArrowLeft,
   ArrowRight,
@@ -101,6 +101,8 @@ const MENU_LINKS = [
 
 export function NavigationHeader() {
   const router = useRouter();
+  const pathname = usePathname();
+  const onAdminPage = pathname === "/admin" || pathname.startsWith("/admin/");
 
   const menuOpen = useAppStore((state) => state.menuOpen);
   const toggleMenu = useAppStore((state) => state.toggleMenu);
@@ -146,7 +148,7 @@ export function NavigationHeader() {
             size="lg"
             nativeButton={false}
             className="h-[54px] gap-3 px-[18px] text-2xl font-semibold whitespace-nowrap"
-            render={<Link href={loggedIn ? "/admin" : "/"} />}
+            render={<Link href="/" />}
           >
             <span className="relative shrink-0 pt-5 pr-7">
               <Image
@@ -236,6 +238,16 @@ export function NavigationHeader() {
       </div>
 
       <div className="flex min-w-0 items-center justify-end gap-2">
+        {loggedIn && (
+          <Button
+            variant="outline"
+            nativeButton={false}
+            className="h-11 border-border bg-background px-4 text-foreground hover:bg-muted"
+            render={<Link href={onAdminPage ? "/" : "/admin"} />}
+          >
+            {onAdminPage ? "홈" : "관리자"}
+          </Button>
+        )}
         <Button
           type="button"
           variant="outline"

@@ -1,0 +1,17 @@
+{
+  "version": "2.0.0",
+  "tasks": [
+    {
+      "label": "naming_convention",
+      "detail": "backend의 빈 .py 파일에 클래스 골격을 넣는다 (.claude/rules/naming_convention.md)",
+      "type": "process",
+      "command": "python",
+      "args": ["${workspaceFolder}/.claude/hooks/naming_convention.py", "--watch"],
+      "options": { "env": { "PYTHONIOENCODING": "utf-8" } },
+      "isBackground": true,
+      "problemMatcher": [],
+      "presentation": { "reveal": "silent", "panel": "dedicated" },
+      "runOptions": { "runOn": "folderOpen", "instanceLimit": 1 }
+    }
+  ]
+}

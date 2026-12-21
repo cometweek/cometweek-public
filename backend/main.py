@@ -11,41 +11,41 @@ from supabase import ClientOptions, create_client
 from supabase_auth.errors import AuthError
 
 try:
-    from titanic.controller.titanic_controller import router as titanic_router
+    from spokes.titanic.adapter.inbound.api.v1.router.titanic_router import router as titanic_router
 except ImportError:
-    from backend.titanic.controller.titanic_controller import router as titanic_router
+    from backend.spokes.titanic.adapter.inbound.api.v1.router.titanic_router import router as titanic_router
 
 try:
-    from launcher.feature.controller.feature_controller import router as feature_router
+    from spokes.launcher.feature.controller.feature_controller import router as feature_router
 except ImportError:
-    from backend.launcher.feature.controller.feature_controller import router as feature_router
+    from backend.spokes.launcher.feature.controller.feature_controller import router as feature_router
 
 try:
-    from seoul.controller.map_controller import router as map_router
+    from spokes.seoul.adapter.controller.map_controller import router as map_router
 except ImportError:
-    from backend.seoul.controller.map_controller import router as map_router
+    from backend.spokes.seoul.adapter.controller.map_controller import router as map_router
 
 try:
-    from seoul.controller.seoul_controller import router as seoul_router
+    from spokes.seoul.adapter.controller.seoul_controller import router as seoul_router
 except ImportError:
-    from backend.seoul.controller.seoul_controller import router as seoul_router
+    from backend.spokes.seoul.adapter.controller.seoul_controller import router as seoul_router
 
 try:
-    from mail.controller.mail_controller import router as mail_router
+    from spokes.mail.controller.mail_controller import router as mail_router
 except ImportError:
-    from backend.mail.controller.mail_controller import router as mail_router
+    from backend.spokes.mail.controller.mail_controller import router as mail_router
 
 try:
-    from mail.model.mail_response import MailResponse
-    from mail.service.mail_service import MailConfigError, MailSendError, MailService
+    from spokes.mail.model.mail_response import MailResponse
+    from spokes.mail.service.mail_service import MailConfigError, MailSendError, MailService
 except ImportError:
-    from backend.mail.model.mail_response import MailResponse
-    from backend.mail.service.mail_service import MailConfigError, MailSendError, MailService
+    from backend.spokes.mail.model.mail_response import MailResponse
+    from backend.spokes.mail.service.mail_service import MailConfigError, MailSendError, MailService
 
 try:
-    from launcher.office.controller.office_controller import router as office_router
+    from spokes.launcher.office.controller.office_controller import router as office_router
 except ImportError:
-    from backend.launcher.office.controller.office_controller import router as office_router
+    from backend.spokes.launcher.office.controller.office_controller import router as office_router
 
 load_dotenv(Path(__file__).resolve().parent / ".env")
 

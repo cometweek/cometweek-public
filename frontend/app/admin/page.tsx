@@ -12,7 +12,7 @@ export default function AdminPage() {
 
   useEffect(() => {
     if (authHydrated && !loggedIn) {
-      router.replace("/login");
+      router.replace("/");
     }
   }, [authHydrated, loggedIn, router]);
 
