@@ -165,17 +165,6 @@ def login(data: LoginRequest):
     }
 
 
-@app.post("/chat")
-def chat(data: Question):
-    question = data.question.strip()
-    for pattern, format_answer in QUESTION_RULES:
-        match = pattern.fullmatch(question)
-        if match:
-            return {"answer": format_answer(match.group(1))}
-
-    return {"answer": "해당 정보가 없습니다."}
-
-
 resend.api_key = os.getenv("RESEND_API_KEY")
 
 EMAIL_PATTERN = re.compile(r"^[^@\s]+@[^@\s]+\.[^@\s]+$")
