@@ -1,4 +1,17 @@
-class AuthModel:
+from pydantic import BaseModel
 
-    def __init__(self):
-        pass
+
+class AdminLoginRequest(BaseModel):
+    email: str
+    password: str
+
+
+class AdminUser(BaseModel):
+    id: str
+    email: str
+
+
+class AdminLoginResponse(BaseModel):
+    ok: bool
+    user: AdminUser
+    access_token: str

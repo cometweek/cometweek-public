@@ -110,7 +110,7 @@ export function NavigationHeader() {
   const setSearchQuery = useAppStore((state) => state.setSearchQuery);
   const darkMode = useAppStore((state) => state.darkMode);
   const toggleDarkMode = useAppStore((state) => state.toggleDarkMode);
-  const loggedIn = useAppStore((state) => state.loggedIn);
+  const isAdmin = useAppStore((state) => state.isAdmin);
 
   function handleBack() {
     router.back();
@@ -238,7 +238,7 @@ export function NavigationHeader() {
       </div>
 
       <div className="flex min-w-0 items-center justify-end gap-2">
-        {loggedIn && (
+        {isAdmin && (
           <Button
             variant="outline"
             nativeButton={false}

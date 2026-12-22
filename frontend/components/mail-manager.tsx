@@ -1,13 +1,15 @@
 "use client";
 
 import Image from "next/image";
+import Link from "next/link";
 import { useState } from "react";
 import type { FormEvent } from "react";
-import { Button } from "@/components/ui/button";
+import { Button, buttonVariants } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { buildApiUrl } from "@/lib/api";
+import { useAppStore } from "@/store/app-store";
 
 type MailView = "list" | "compose";
 
@@ -31,6 +33,7 @@ function readErrorDetail(body: unknown): string | null {
 }
 
 export function MailManager() {
+  const accessToken = useAppStore((state) => state.accessToken);
   const [view, setView] = useState<MailView>("compose");
   const [recipient, setRecipient] = useState("");
   const [subject, setSubject] = useState("");
@@ -57,7 +60,10 @@ export function MailManager() {
     try {
       const response = await fetch(buildApiUrl("/send-email"), {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
+        headers: {
+          "Content-Type": "application/json",
+          Authorization: `Bearer ${accessToken ?? ""}`,
+        },
         body: JSON.stringify(payload),
       });
       if (!response.ok) {
@@ -118,6 +124,12 @@ export function MailManager() {
           >
             메일 쓰기
           </Button>
+          <Link
+            href="/admin/mail/address-book"
+            className={buttonVariants({ variant: "outline", size: "sm" })}
+          >
+            주소록
+          </Link>
         </div>
       </header>
 

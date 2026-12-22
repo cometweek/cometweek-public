@@ -24,6 +24,9 @@ type LoginFormProps = React.ComponentProps<"div"> & {
   onLogin?: (credentials: { email: string; password: string }) => Promise<void> | void
   error?: string | null
   submitting?: boolean
+  title?: string
+  description?: string
+  onGoogleLogin?: () => void
 }
 
 export function LoginForm({
@@ -31,6 +34,9 @@ export function LoginForm({
   onLogin,
   error,
   submitting = false,
+  title = "Login to your account",
+  description = "Enter your email below to login to your account",
+  onGoogleLogin,
   ...props
 }: LoginFormProps) {
   const [email, setEmail] = useState("")
@@ -46,9 +52,9 @@ export function LoginForm({
     <div className={cn("flex flex-col gap-6", className)} {...props}>
       <Card>
         <CardHeader>
-          <CardTitle>Login to your account</CardTitle>
+          <CardTitle>{title}</CardTitle>
           <CardDescription>
-            Enter your email below to login to your account
+            {description}
           </CardDescription>
         </CardHeader>
         <CardContent>
@@ -94,12 +100,21 @@ export function LoginForm({
                 <Button type="submit" disabled={submitting}>
                   {submitting ? "Logging in..." : "Login"}
                 </Button>
-                <Button variant="outline" type="button" disabled={submitting}>
-                  Login with Google
-                </Button>
-                <FieldDescription className="text-center">
-                  Don&apos;t have an account? <a href="#">Sign up</a>
-                </FieldDescription>
+                {onGoogleLogin && (
+                  <>
+                    <Button
+                      variant="outline"
+                      type="button"
+                      disabled={submitting}
+                      onClick={onGoogleLogin}
+                    >
+                      Login with Google
+                    </Button>
+                    <FieldDescription className="text-center">
+                      Don&apos;t have an account? <a href="#">Sign up</a>
+                    </FieldDescription>
+                  </>
+                )}
               </Field>
             </FieldGroup>
           </form>

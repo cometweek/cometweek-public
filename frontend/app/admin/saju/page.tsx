@@ -7,16 +7,16 @@ import { useAppStore } from "@/store/app-store";
 
 export default function AdminSajuPage() {
   const router = useRouter();
-  const loggedIn = useAppStore((state) => state.loggedIn);
+  const isAdmin = useAppStore((state) => state.isAdmin);
   const authHydrated = useAppStore((state) => state.authHydrated);
 
   useEffect(() => {
-    if (authHydrated && !loggedIn) {
+    if (authHydrated && !isAdmin) {
       router.replace("/");
     }
-  }, [authHydrated, loggedIn, router]);
+  }, [authHydrated, isAdmin, router]);
 
-  if (!authHydrated || !loggedIn) {
+  if (!authHydrated || !isAdmin) {
     return null;
   }
 

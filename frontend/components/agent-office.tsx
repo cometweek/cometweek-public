@@ -5,6 +5,7 @@ import type { KeyboardEvent } from "react";
 import Link from "next/link";
 import { buttonVariants } from "@/components/ui/button";
 import { buildApiUrl } from "@/lib/api";
+import { useAppStore } from "@/store/app-store";
 import { cn } from "@/lib/utils";
 
 type AnimalKey = "squirrel" | "bear" | "rabbit" | "cat" | "fox" | "penguin" | "owl";
@@ -89,12 +90,15 @@ const EMPTY_ROLE = "역할 미정";
 const LIGHT_COLORS = ["#fca5a5", "#fde68a", "#86efac", "#93c5fd", "#f9a8d4"];
 
 function useOffice() {
+  const accessToken = useAppStore((state) => state.accessToken);
   const [data, setData] = useState<OfficeResponse | null>(null);
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
     let cancelled = false;
-    fetch(buildApiUrl("/admin/agents"))
+    fetch(buildApiUrl("/admin/agents"), {
+      headers: { Authorization: `Bearer ${accessToken ?? ""}` },
+    })
       .then(async (response) => {
         if (!response.ok) throw new Error(`HTTP ${response.status}`);
         return (await response.json()) as OfficeResponse;
@@ -108,7 +112,7 @@ function useOffice() {
     return () => {
       cancelled = true;
     };
-  }, []);
+  }, [accessToken]);
 
   return { data, error };
 }

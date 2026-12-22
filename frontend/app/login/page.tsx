@@ -17,8 +17,13 @@ export default function LoginPage() {
   async function handleLogin(credentials: { email: string; password: string }) {
     const ok = await login(credentials);
     if (ok) {
-      router.push("/admin");
+      router.push("/");
     }
+  }
+
+  function handleGoogleLogin() {
+    clearLoginError();
+    router.push("/login/admin");
   }
 
   return (
@@ -38,6 +43,7 @@ export default function LoginPage() {
           onLogin={handleLogin}
           error={loginError}
           submitting={loggingIn}
+          onGoogleLogin={handleGoogleLogin}
         />
       </div>
     </main>

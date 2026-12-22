@@ -4,16 +4,16 @@ import re
 from pathlib import Path
 import resend
 from dotenv import load_dotenv
-from fastapi import FastAPI, HTTPException
+from fastapi import Depends, FastAPI, HTTPException
 from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel
 from supabase import ClientOptions, create_client
-from supabase_auth.errors import AuthError
+from supabase_auth.errors import AuthError, AuthRetryableError
 
 try:
-    from spokes.titanic.adapter.inbound.api.v1.router.titanic_router import router as titanic_router
+    from spokes.workspace.titanic.adapter.inbound.api.v1.router.titanic_router import router as titanic_router
 except ImportError:
-    from backend.spokes.titanic.adapter.inbound.api.v1.router.titanic_router import router as titanic_router
+    from backend.spokes.workspace.titanic.adapter.inbound.api.v1.router.titanic_router import router as titanic_router
 
 try:
     from spokes.launcher.feature.controller.feature_controller import router as feature_router
@@ -21,26 +21,59 @@ except ImportError:
     from backend.spokes.launcher.feature.controller.feature_controller import router as feature_router
 
 try:
-    from spokes.seoul.adapter.controller.map_controller import router as map_router
+    from spokes.workspace.seoul.adapter.controller.map_controller import router as map_router
 except ImportError:
-    from backend.spokes.seoul.adapter.controller.map_controller import router as map_router
+    from backend.spokes.workspace.seoul.adapter.controller.map_controller import router as map_router
 
 try:
-    from spokes.seoul.adapter.controller.seoul_controller import router as seoul_router
+    from spokes.workspace.seoul.adapter.controller.seoul_controller import router as seoul_router
 except ImportError:
-    from backend.spokes.seoul.adapter.controller.seoul_controller import router as seoul_router
+    from backend.spokes.workspace.seoul.adapter.controller.seoul_controller import router as seoul_router
 
 try:
-    from spokes.mail.controller.mail_controller import router as mail_router
+    from spokes.admin.mail.adapter.inbound.api.v1.router.mail_router import (
+        router as mail_router,
+    )
 except ImportError:
-    from backend.spokes.mail.controller.mail_controller import router as mail_router
+    from backend.spokes.admin.mail.adapter.inbound.api.v1.router.mail_router import (
+        router as mail_router,
+    )
 
 try:
-    from spokes.mail.model.mail_response import MailResponse
-    from spokes.mail.service.mail_service import MailConfigError, MailSendError, MailService
+    from spokes.admin.mail.adapter.inbound.api.v1.schema.mail_response_schema import (
+        MailResponse,
+    )
+    from spokes.admin.mail.use_cases.services.mail_service import (
+        MailConfigError,
+        MailSendError,
+        MailService,
+    )
 except ImportError:
-    from backend.spokes.mail.model.mail_response import MailResponse
-    from backend.spokes.mail.service.mail_service import MailConfigError, MailSendError, MailService
+    from backend.spokes.admin.mail.adapter.inbound.api.v1.schema.mail_response_schema import (
+        MailResponse,
+    )
+    from backend.spokes.admin.mail.use_cases.services.mail_service import (
+        MailConfigError,
+        MailSendError,
+        MailService,
+    )
+
+try:
+    from shared.auth.controller.auth_controller import (
+        require_admin,
+        router as auth_router,
+    )
+    from spokes.admin.mail.adapter.inbound.api.v1.router.address_book_router import (
+        router as address_book_router,
+    )
+except ImportError:
+    from backend.shared.auth.controller.auth_controller import (
+        require_admin,
+        router as auth_router,
+    )
+    from backend.spokes.admin.mail.adapter.inbound.api.v1.router.address_book_router import (
+        router as address_book_router,
+    )
 
 try:
     from spokes.launcher.office.controller.office_controller import router as office_router
@@ -86,7 +119,9 @@ app.include_router(feature_router)
 app.include_router(map_router)
 app.include_router(seoul_router)
 app.include_router(mail_router)
-app.include_router(office_router)
+app.include_router(address_book_router)
+app.include_router(auth_router)
+app.include_router(office_router, dependencies=[Depends(require_admin)])
 
 
 @app.get("/")
@@ -133,6 +168,12 @@ def login(data: LoginRequest):
         auth_response = client.auth.sign_in_with_password(
             {"email": email, "password": data.password}
         )
+    except AuthRetryableError as exc:
+        # 접속 실패도 AuthError 하위 예외라서, 비밀번호 오류(401)로 처리되지 않게 먼저 잡는다.
+        raise HTTPException(
+            status_code=502,
+            detail="슈파베이스 인증 서버에 연결할 수 없습니다.",
+        ) from exc
     except AuthError as exc:
         if getattr(exc, "code", None) == "email_not_confirmed":
             raise HTTPException(
@@ -176,7 +217,7 @@ class SendEmailRequest(BaseModel):
     content: str
 
 
-@app.post("/send-email")
+@app.post("/send-email", dependencies=[Depends(require_admin)])
 def send_email(data: SendEmailRequest) -> MailResponse:
     """메일 관리 화면에서 작성한 메일을 Resend로 발송한다."""
     to = data.to.strip()

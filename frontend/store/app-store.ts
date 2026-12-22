@@ -8,8 +8,12 @@ type LoginResponse = {
   detail?: string;
 };
 
+type Credentials = { email: string; password: string };
+
 type AppState = {
   loggedIn: boolean;
+  isAdmin: boolean;
+  accessToken: string | null;
   authHydrated: boolean;
   loggingIn: boolean;
   loginError: string | null;
@@ -18,7 +22,8 @@ type AppState = {
   darkMode: boolean;
   searchQuery: string;
   dateValue: string;
-  login: (credentials: { email: string; password: string }) => Promise<boolean>;
+  login: (credentials: Credentials) => Promise<boolean>;
+  loginAdmin: (credentials: Credentials) => Promise<boolean>;
   logout: () => void;
   clearLoginError: () => void;
   toggleMenu: () => void;
@@ -28,10 +33,51 @@ type AppState = {
   setDateValue: (value: string) => void;
 };
 
+/** Send credentials to a FastAPI login endpoint and store the approved session. */
+async function requestLogin(
+  path: "/login" | "/admin/login",
+  credentials: Credentials,
+  isAdmin: boolean,
+  set: (partial: Partial<AppState>) => void
+): Promise<boolean> {
+  set({ loginError: null, loggingIn: true });
+  try {
+    const response = await fetch(buildApiUrl(path), {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(credentials),
+    });
+
+    const data: LoginResponse = await response.json().catch(() => ({}));
+    if (!response.ok || !data.ok || !data.access_token) {
+      set({
+        loginError: data.detail || "아이디 또는 비밀번호를 확인해 주세요.",
+      });
+      return false;
+    }
+
+    set({
+      loggedIn: true,
+      isAdmin,
+      accessToken: data.access_token,
+      authHydrated: true,
+      loginError: null,
+    });
+    return true;
+  } catch {
+    set({ loginError: "백엔드 서버에 연결할 수 없습니다." });
+    return false;
+  } finally {
+    set({ loggingIn: false });
+  }
+}
+
 export const useAppStore = create<AppState>()(
   persist(
     (set) => ({
       loggedIn: false,
+      isAdmin: false,
+      accessToken: null,
       authHydrated: false,
       loggingIn: false,
       loginError: null,
@@ -41,34 +87,10 @@ export const useAppStore = create<AppState>()(
       searchQuery: "",
       dateValue: "",
 
-      login: async (credentials) => {
-        set({ loginError: null, loggingIn: true });
-        try {
-          const response = await fetch(buildApiUrl("/login"), {
-            method: "POST",
-            headers: { "Content-Type": "application/json" },
-            body: JSON.stringify(credentials),
-          });
+      login: (credentials) => requestLogin("/login", credentials, false, set),
+      loginAdmin: (credentials) => requestLogin("/admin/login", credentials, true, set),
 
-          const data: LoginResponse = await response.json().catch(() => ({}));
-          if (!response.ok || !data.ok || !data.access_token) {
-            set({
-              loginError: data.detail || "아이디 또는 비밀번호를 확인해 주세요.",
-            });
-            return false;
-          }
-
-          set({ loggedIn: true, loginError: null });
-          return true;
-        } catch {
-          set({ loginError: "백엔드 서버에 연결할 수 없습니다." });
-          return false;
-        } finally {
-          set({ loggingIn: false });
-        }
-      },
-
-      logout: () => set({ loggedIn: false, loginError: null }),
+      logout: () => set({ loggedIn: false, isAdmin: false, accessToken: null, loginError: null }),
       clearLoginError: () => set({ loginError: null }),
       toggleMenu: () => set((state) => ({ menuOpen: !state.menuOpen })),
       setMailModalOpen: (open) => set({ mailModalOpen: open }),
@@ -79,7 +101,11 @@ export const useAppStore = create<AppState>()(
     {
       name: "tweek-auth",
       storage: createJSONStorage(() => sessionStorage),
-      partialize: (state) => ({ loggedIn: state.loggedIn }),
+      partialize: (state) => ({
+        loggedIn: state.loggedIn,
+        isAdmin: state.isAdmin,
+        accessToken: state.accessToken,
+      }),
       skipHydration: true,
       onRehydrateStorage: () => () => {
         useAppStore.setState({ authHydrated: true });

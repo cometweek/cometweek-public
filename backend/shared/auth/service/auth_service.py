@@ -1,4 +1,39 @@
+from ..model.auth_model import AdminLoginResponse, AdminUser
+from ..repository.auth_repository import AuthRejectedError, AuthRepository
+
+ADMIN_EMAIL = "well@cometweek.com"
+
+
+class NotAdminError(Exception):
+    """로그인은 유효하지만 관리자 계정이 아닐 때."""
+
+
 class AuthService:
 
     def __init__(self):
-        pass
+        self.repository = AuthRepository()
+
+    def login_admin(self, email: str, password: str) -> AdminLoginResponse:
+        """관리자 이메일과 등록된 비밀번호가 모두 맞을 때만 승인한다."""
+        if not self._is_admin(email):
+            raise AuthRejectedError("관리자 계정이 아닙니다.")
+        response = self.repository.sign_in(ADMIN_EMAIL, password)
+        if not response.user or not response.session or not self._is_admin(response.user.email):
+            raise AuthRejectedError("슈파베이스 인증 승인을 받지 못했습니다.")
+        return AdminLoginResponse(
+            ok=True,
+            user=AdminUser(id=response.user.id, email=ADMIN_EMAIL),
+            access_token=response.session.access_token,
+        )
+
+    def verify_admin(self, access_token: str) -> None:
+        """토큰의 주인이 관리자인지 Supabase에 확인한다."""
+        user = self.repository.find_user(access_token)
+        if not user:
+            raise AuthRejectedError("토큰이 승인되지 않았습니다.")
+        if not self._is_admin(user.email):
+            raise NotAdminError("관리자 계정이 아닙니다.")
+
+    @staticmethod
+    def _is_admin(email: str | None) -> bool:
+        return (email or "").strip().lower() == ADMIN_EMAIL
