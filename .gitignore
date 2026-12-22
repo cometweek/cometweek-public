@@ -12,3 +12,4 @@ frontend/out/
 **/__pycache__/
 *.pyc
 vault/
+backend/shared/login/data/
