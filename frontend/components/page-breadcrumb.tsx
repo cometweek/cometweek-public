@@ -16,6 +16,7 @@ const SEGMENT_LABELS: Record<string, string> = {
   survivors: "생존자",
   "test-data": "테스트 데이터",
   "train-data": "학습 데이터",
+  workplace: "작업장",
 };
 
 // 같은 주소 칸이라도 위치에 따라 이름이 다른 페이지는 전체 주소로 이름을 정한다.

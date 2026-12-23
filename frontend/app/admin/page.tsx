@@ -21,7 +21,7 @@ export default function AdminPage() {
   }
 
   return (
-    <main className="mx-auto flex w-full max-w-7xl flex-1 flex-col p-4 md:p-6">
+    <main className="mx-auto -my-4 flex w-full max-w-7xl flex-1 flex-col px-4 md:px-6">
       <AgentOffice />
     </main>
   );

@@ -3,12 +3,13 @@
 import { useEffect, useState } from "react";
 import type { KeyboardEvent } from "react";
 import Link from "next/link";
+import { Armchair } from "lucide-react";
+import { OfficeAnimal, type AnimalKey } from "@/components/office-characters";
 import { buttonVariants } from "@/components/ui/button";
 import { buildApiUrl } from "@/lib/api";
 import { useAppStore } from "@/store/app-store";
 import { cn } from "@/lib/utils";
 
-type AnimalKey = "squirrel" | "bear" | "rabbit" | "cat" | "fox" | "penguin" | "owl";
 type StatusKey = "working" | "meeting" | "reviewing" | "break";
 type RoleIconKey = "mail" | "saju";
 
@@ -32,24 +33,6 @@ type AgentWorkspace = {
 type OfficeResponse = {
   office_name: string;
   agents: AgentMember[];
-};
-
-type Palette = {
-  fur: string;
-  inner: string;
-  muzzle: string;
-  outfit: string;
-  chair: string;
-};
-
-const PALETTES: Record<AnimalKey, Palette> = {
-  squirrel: { fur: "#9a6240", inner: "#f2c29a", muzzle: "#f6e2c8", outfit: "#4f7c6b", chair: "#e6d3b3" },
-  bear: { fur: "#b9824b", inner: "#7a5230", muzzle: "#e9cfa8", outfit: "#d1495b", chair: "#c9b79c" },
-  rabbit: { fur: "#f3ece0", inner: "#f4b6c2", muzzle: "#fff8ef", outfit: "#6c8ebf", chair: "#e3c6a0" },
-  cat: { fur: "#8a8f99", inner: "#f4b6c2", muzzle: "#e6e6ea", outfit: "#e0a43c", chair: "#d6c2a5" },
-  fox: { fur: "#e07a3a", inner: "#3a2a20", muzzle: "#fff4ea", outfit: "#3f5d8c", chair: "#e6d3b3" },
-  penguin: { fur: "#2f3a4a", inner: "#2f3a4a", muzzle: "#f7f7f2", outfit: "#2f3a4a", chair: "#c9b79c" },
-  owl: { fur: "#8b6a4f", inner: "#5e4635", muzzle: "#efe0c8", outfit: "#7a9e5a", chair: "#d6c2a5" },
 };
 
 const STATUS_COLORS: Record<StatusKey, { fill: string; badge: string }> = {
@@ -117,131 +100,6 @@ function useOffice() {
   return { data, error };
 }
 
-function Ears({ animal, palette }: { animal: AnimalKey; palette: Palette }) {
-  switch (animal) {
-    case "bear":
-      return (
-        <>
-          <circle cx={-27} cy={-26} r={13} fill={palette.fur} />
-          <circle cx={27} cy={-26} r={13} fill={palette.fur} />
-          <circle cx={-27} cy={-26} r={6} fill={palette.inner} />
-          <circle cx={27} cy={-26} r={6} fill={palette.inner} />
-        </>
-      );
-    case "rabbit":
-      return (
-        <>
-          <ellipse cx={-14} cy={-56} rx={10} ry={27} fill={palette.fur} />
-          <ellipse cx={14} cy={-56} rx={10} ry={27} fill={palette.fur} />
-          <ellipse cx={-14} cy={-54} rx={4.5} ry={18} fill={palette.inner} />
-          <ellipse cx={14} cy={-54} rx={4.5} ry={18} fill={palette.inner} />
-        </>
-      );
-    case "cat":
-      return (
-        <>
-          <path d="M-33,-10 L-26,-50 L-5,-32 Z" fill={palette.fur} />
-          <path d="M33,-10 L26,-50 L5,-32 Z" fill={palette.fur} />
-          <path d="M-27,-18 L-24,-40 L-12,-30 Z" fill={palette.inner} />
-          <path d="M27,-18 L24,-40 L12,-30 Z" fill={palette.inner} />
-        </>
-      );
-    case "fox":
-      return (
-        <>
-          <path d="M-35,-4 L-30,-58 L-3,-32 Z" fill={palette.fur} />
-          <path d="M35,-4 L30,-58 L3,-32 Z" fill={palette.fur} />
-          <path d="M-29,-16 L-27,-46 L-12,-30 Z" fill={palette.inner} />
-          <path d="M29,-16 L27,-46 L12,-30 Z" fill={palette.inner} />
-        </>
-      );
-    case "squirrel":
-      return (
-        <>
-          <path d="M-30,-16 L-25,-52 L-9,-30 Z" fill={palette.fur} />
-          <path d="M30,-16 L25,-52 L9,-30 Z" fill={palette.fur} />
-          <path d="M-25,-52 L-30,-60 M-25,-52 L-21,-61" stroke={palette.fur} strokeWidth={3} strokeLinecap="round" />
-          <path d="M25,-52 L30,-60 M25,-52 L21,-61" stroke={palette.fur} strokeWidth={3} strokeLinecap="round" />
-          <path d="M-25,-22 L-23,-42 L-14,-30 Z" fill={palette.inner} />
-          <path d="M25,-22 L23,-42 L14,-30 Z" fill={palette.inner} />
-        </>
-      );
-    case "owl":
-      return (
-        <>
-          <path d="M-32,-18 L-34,-50 L-12,-30 Z" fill={palette.fur} />
-          <path d="M32,-18 L34,-50 L12,-30 Z" fill={palette.fur} />
-        </>
-      );
-    case "penguin":
-      return null;
-  }
-}
-
-function Face({ animal, palette }: { animal: AnimalKey; palette: Palette }) {
-  const eye = "#2b2018";
-  if (animal === "owl") {
-    return (
-      <>
-        <circle cx={-14} cy={0} r={13} fill={palette.muzzle} />
-        <circle cx={14} cy={0} r={13} fill={palette.muzzle} />
-        <circle cx={-14} cy={0} r={5.5} fill={eye} />
-        <circle cx={14} cy={0} r={5.5} fill={eye} />
-        <circle cx={-12} cy={-2} r={1.8} fill="#fff" />
-        <circle cx={16} cy={-2} r={1.8} fill="#fff" />
-        <path d="M-5,12 L5,12 L0,21 Z" fill="#e8a33d" />
-      </>
-    );
-  }
-  if (animal === "penguin") {
-    return (
-      <>
-        <ellipse cx={0} cy={8} rx={27} ry={25} fill={palette.muzzle} />
-        <ellipse cx={-11} cy={2} rx={3.5} ry={4.5} fill={eye} />
-        <ellipse cx={11} cy={2} rx={3.5} ry={4.5} fill={eye} />
-        <path d="M-7,11 L7,11 L0,20 Z" fill="#f59e0b" />
-        <ellipse cx={-20} cy={14} rx={6} ry={4} fill="#f28b8b" opacity={0.55} />
-        <ellipse cx={20} cy={14} rx={6} ry={4} fill="#f28b8b" opacity={0.55} />
-      </>
-    );
-  }
-  return (
-    <>
-      <ellipse cx={0} cy={15} rx={animal === "fox" ? 22 : 15} ry={animal === "fox" ? 15 : 11} fill={palette.muzzle} />
-      <ellipse cx={-12} cy={1} rx={3.5} ry={4.5} fill={eye} />
-      <ellipse cx={12} cy={1} rx={3.5} ry={4.5} fill={eye} />
-      <circle cx={-11} cy={-1} r={1.3} fill="#fff" />
-      <circle cx={13} cy={-1} r={1.3} fill="#fff" />
-      <ellipse cx={0} cy={10} rx={4.5} ry={3.2} fill={animal === "rabbit" || animal === "cat" ? "#e58a9a" : "#3a2a20"} />
-      <path d="M-5,16 Q0,20 0,14 Q0,20 5,16" fill="none" stroke="#3a2a20" strokeWidth={1.6} strokeLinecap="round" />
-      <ellipse cx={-22} cy={12} rx={6} ry={4} fill="#f28b8b" opacity={0.55} />
-      <ellipse cx={22} cy={12} rx={6} ry={4} fill="#f28b8b" opacity={0.55} />
-    </>
-  );
-}
-
-function Tail({ animal, palette }: { animal: AnimalKey; palette: Palette }) {
-  if (animal === "squirrel") {
-    return (
-      <path
-        d="M30,-14 C95,-20 100,-120 52,-128 C18,-132 14,-92 42,-88 C64,-84 58,-44 26,-34 Z"
-        fill={palette.fur}
-        stroke="#6f4227"
-        strokeWidth={2}
-      />
-    );
-  }
-  if (animal === "fox") {
-    return (
-      <>
-        <path d="M28,-6 C80,-6 104,-60 84,-92 C70,-70 52,-40 22,-30 Z" fill={palette.fur} />
-        <path d="M84,-92 C92,-80 94,-68 90,-58 C84,-66 80,-76 84,-92 Z" fill={palette.muzzle} />
-      </>
-    );
-  }
-  return null;
-}
-
 function Workstation({
   agent,
   x,
@@ -255,8 +113,6 @@ function Workstation({
   selected: boolean;
   onSelect: () => void;
 }) {
-  const palette = PALETTES[agent.animal];
-
   function handleKeyDown(event: KeyboardEvent<SVGGElement>) {
     if (event.key === "Enter" || event.key === " ") {
       event.preventDefault();
@@ -280,40 +136,35 @@ function Workstation({
       )}
 
       {/* 의자 등받이 */}
-      <rect x={-46} y={-128} width={92} height={100} rx={24} fill={palette.chair} stroke="#8b6b4a" strokeWidth={2} />
+      <rect x={-46} y={-128} width={92} height={112} rx={24} fill="#ecd3a6" stroke="#8b6b4a" strokeWidth={2} />
+      <rect x={-41} y={-123} width={82} height={102} rx={20} fill="#f2dcb4" opacity={0.7} />
 
-      <Tail animal={agent.animal} palette={palette} />
-
-      {/* 몸통 */}
-      <ellipse cx={0} cy={-18} rx={40} ry={36} fill={palette.outfit} />
-      {agent.animal === "penguin" && <ellipse cx={0} cy={-10} rx={24} ry={26} fill={palette.muzzle} />}
-      {agent.animal === "owl" && (
-        <path d="M-14,-30 Q0,-20 14,-30 M-12,-18 Q0,-8 12,-18" fill="none" stroke="#5e7a44" strokeWidth={2} />
-      )}
-
-      {/* 머리 */}
-      <g transform="translate(0 -80)">
-        <Ears animal={agent.animal} palette={palette} />
-        <circle cx={0} cy={0} r={36} fill={palette.fur} />
-        <Face animal={agent.animal} palette={palette} />
-      </g>
+      <OfficeAnimal animal={agent.animal} />
 
       {/* 책상 */}
-      <path d="M-108,-8 L108,-8 L118,14 L-118,14 Z" fill="#d9a46a" />
-      <rect x={-118} y={14} width={236} height={58} rx={4} fill="#b07a45" />
-      <rect x={-104} y={24} width={70} height={38} rx={3} fill="none" stroke="#94612f" strokeWidth={2} />
-      <rect x={34} y={24} width={70} height={38} rx={3} fill="none" stroke="#94612f" strokeWidth={2} />
+      <path d="M-108,-8 L108,-8 L118,14 L-118,14 Z" fill="#d9a263" />
+      <path d="M-108,-8 L108,-8 L109,-5 L-109,-5 Z" fill="#e8b97e" />
+      <rect x={-118} y={14} width={236} height={58} rx={3} fill="#b07a42" />
+      <rect x={-118} y={14} width={236} height={4} fill="#8a5a2c" opacity={0.4} />
+      {[-104, 34].map((panel_x) => (
+        <rect key={panel_x} x={panel_x} y={24} width={70} height={38} rx={3} fill="#a87139" stroke="#8a5a2c" strokeWidth={2} />
+      ))}
+
+      {/* 서류 더미와 커피가 든 머그컵 */}
+      <rect x={-97} y={-13} width={44} height={5} rx={1.5} fill="#9a5a34" stroke="#6f3d22" />
+      <rect x={-96} y={-20} width={41} height={7} rx={1.5} fill="#fbf8f1" stroke="#cbc2b0" />
+      <rect x={-94} y={-27} width={41} height={7} rx={1.5} fill="#ffffff" stroke="#cbc2b0" />
+      <path d="M77,-26 Q88,-24 84,-16 Q82,-12 77,-13" fill="none" stroke="#d9d2c5" strokeWidth={3.5} />
+      <path d="M59,-29 H78 V-11 Q78,-7 74,-7 H63 Q59,-7 59,-11 Z" fill="#fbf8f1" stroke="#c9c0b0" />
+      <ellipse cx={68.5} cy={-29} rx={9.5} ry={3} fill="#fbf8f1" stroke="#c9c0b0" />
+      <ellipse cx={68.5} cy={-28.6} rx={7.2} ry={2} fill="#6b3f24" />
 
       {/* 노트북 뒷면 */}
-      <rect x={-36} y={-50} width={72} height={44} rx={5} fill="#dfe3ea" stroke="#9aa3b2" strokeWidth={1.5} />
-      <circle cx={0} cy={-28} r={5} fill="#b8c0cc" />
-      <rect x={-42} y={-8} width={84} height={5} rx={2} fill="#9aa3b2" />
-
-      {/* 서류 더미와 머그컵 */}
-      <rect x={-96} y={-20} width={40} height={6} rx={1} fill="#f8f5ee" stroke="#c9c2b2" />
-      <rect x={-94} y={-26} width={40} height={6} rx={1} fill="#fffdf6" stroke="#c9c2b2" />
-      <rect x={60} y={-30} width={18} height={22} rx={3} fill="#f4f1ea" stroke="#c9c2b2" />
-      <path d="M78,-25 Q87,-20 78,-14" fill="none" stroke="#c9c2b2" strokeWidth={2.5} />
+      <rect x={-36} y={-51} width={72} height={45} rx={4.5} fill="#d3dbe7" stroke="#74829a" strokeWidth={2} />
+      <path d="M33,-49 Q30,-18 -20,-8 H31 Q34,-8 34,-11 V-48 Z" fill="#b4c1d2" opacity={0.75} />
+      <path d="M-31,-48.5 H30" stroke="#ffffff" strokeWidth={1.6} strokeLinecap="round" opacity={0.7} />
+      <circle cx={0} cy={-28} r={5} fill="#a5b1c3" />
+      <path d="M-41,-8 H41 Q41,-2 36,-2 H-36 Q-41,-2 -41,-8 Z" fill="#a3b0c4" stroke="#74829a" strokeWidth={1.5} strokeLinejoin="round" />
 
       {/* 명패 */}
       <rect x={-34} y={34} width={68} height={22} rx={4} fill="#fff7e6" stroke="#94612f" />
@@ -357,7 +208,7 @@ function RoleIcon({ icon }: { icon: RoleIconKey }) {
       return (
         <g transform="translate(-76 -42) rotate(-8) scale(1.25)">
           <rect x={-22} y={-15} width={44} height={30} rx={3} fill="#ffffff" stroke="#c0504d" strokeWidth={2} />
-          <path d="M-22,-13 L0,4 L22,-13" fill="none" stroke="#c0504d" strokeWidth={2} strokeLinejoin="round" />
+          <path d="M-21,14 L-4,1 M21,14 L4,1 M-22,-13 L0,4 L22,-13" fill="none" stroke="#c0504d" strokeWidth={2} strokeLinejoin="round" />
           <circle cx={0} cy={4} r={5} fill="#e11d48" />
         </g>
       );
@@ -452,21 +303,32 @@ function OfficeBackground() {
 
       {/* 프린터 선반 */}
       <g transform="translate(720 170)">
-        <rect x={0} y={60} width={140} height={60} rx={4} fill="#a8743f" />
-        <rect x={20} y={20} width={100} height={42} rx={6} fill="#e5e7eb" stroke="#9ca3af" />
-        <rect x={34} y={10} width={72} height={12} rx={2} fill="#f9fafb" stroke="#9ca3af" />
-        <circle cx={104} cy={40} r={4} fill="#34d399" />
+        <rect x={0} y={60} width={150} height={60} rx={4} fill="#ab7234" />
+        <rect x={10} y={70} width={130} height={41} fill="#8b5a2a" />
+        <rect x={17} y={106} width={44} height={5} rx={1} fill="#7c5f74" />
+        <rect x={19} y={101} width={39} height={5} rx={1} fill="#e3c98a" />
+        <rect x={19} y={95} width={40} height={5} rx={1} fill="#d9d0a4" />
+        <rect x={19} y={89} width={39} height={6} rx={1} fill="#dc8a68" />
+        <rect x={20} y={20} width={101} height={42} rx={6} fill="#e4e6ec" stroke="#aeb4c0" strokeWidth={1.5} />
+        <rect x={34} y={10} width={72} height={12} rx={2} fill="#fbfbfd" stroke="#aeb4c0" strokeWidth={1.5} />
+        <rect x={39} y={40} width={62} height={10} rx={3} fill="#55606e" />
+        <path d="M45,46 H95 L101,64 H39 Z" fill="#ffffff" stroke="#aeb4c0" />
+        <path d="M50,50 H90 M49,54 H91 M47,58 H93" stroke="#9aa1ad" strokeWidth={1.2} />
       </g>
 
       {/* 트리 */}
       <g transform="translate(1140 110)">
-        <path d="M0,0 L-46,80 L46,80 Z" fill="#2f6b3f" />
-        <path d="M0,40 L-56,130 L56,130 Z" fill="#2a5f38" />
-        <path d="M0,90 L-64,175 L64,175 Z" fill="#245431" />
-        <rect x={-10} y={175} width={20} height={20} fill="#6b4a35" />
-        <path d="M0,-12 L4,-3 L13,-3 L6,3 L9,12 L0,6 L-9,12 L-6,3 L-13,-3 L-4,-3 Z" fill="#fde047" />
+        <rect x={-10} y={172} width={20} height={24} fill="#6b4a35" />
+        <path d="M0,84 L-64,175 Q0,184 64,175 Z" fill="#23523a" />
+        <path d="M0,40 L-55,130 Q0,140 55,130 Z" fill="#2a6143" />
+        <path d="M0,-2 L-44,80 Q0,90 44,80 Z" fill="#33714e" />
+        <path d="M0,-2 L44,80 Q24,86 10,86 Z M12,87 Q28,86 42,110 L55,130 Q34,136 18,137 Z M16,138 Q34,137 46,150 L64,175 Q40,180 20,181 Z" fill="#173d2b" opacity={0.35} />
+        <path d="M0,-15 L4,-4 L15,-4 L6,3 L9,14 L0,7 L-9,14 L-6,3 L-15,-4 L-4,-4 Z" fill="#fde047" stroke="#e0a91f" strokeLinejoin="round" />
         {[[-14, 60], [18, 100], [-26, 140], [24, 155], [0, 120], [-6, 80]].map(([ox, oy]) => (
-          <circle key={`${ox}-${oy}`} cx={ox} cy={oy} r={5} fill={oy % 20 === 0 ? "#ef4444" : "#fbbf24"} />
+          <g key={`${ox}-${oy}`}>
+            <circle cx={ox} cy={oy} r={5} fill={oy === 155 ? "#fbbf24" : "#ef4444"} />
+            <circle cx={ox - 1.6} cy={oy - 1.6} r={1.4} fill="#ffffff" opacity={0.7} />
+          </g>
         ))}
       </g>
 
@@ -478,10 +340,13 @@ function OfficeBackground() {
       {/* 화분 */}
       {[60, 1150].map((px) => (
         <g key={px} transform={`translate(${px} 640)`}>
-          <circle cx={-18} cy={-30} r={24} fill="#4c8b4a" />
-          <circle cx={16} cy={-36} r={26} fill="#5aa457" />
-          <circle cx={0} cy={-58} r={22} fill="#67b463" />
-          <path d="M-24,-10 L24,-10 L18,40 L-18,40 Z" fill="#c26b3f" />
+          <circle cx={-20} cy={-28} r={24} fill="#4c8f4c" />
+          <circle cx={20} cy={-30} r={25} fill="#58a457" />
+          <circle cx={0} cy={-56} r={24} fill="#69b566" />
+          <circle cx={-7} cy={-64} r={9} fill="#ffffff" opacity={0.12} />
+          <path d="M-23,-8 L23,-8 L17,40 L-17,40 Z" fill="#c4683b" />
+          <path d="M8,-8 L23,-8 L17,40 L6,40 Z" fill="#a85430" opacity={0.6} />
+          <rect x={-27} y={-14} width={54} height={11} rx={3} fill="#d47a49" />
         </g>
       ))}
     </>
@@ -512,7 +377,18 @@ export function AgentOffice() {
           <p className="text-xs font-semibold tracking-widest text-muted-foreground">MULTI-AGENT OFFICE</p>
           <h1 className="text-3xl font-bold tracking-tight md:text-4xl">{data.office_name}</h1>
         </div>
-        <p className="text-sm text-muted-foreground">구성원 {agents.length}명 · 캐릭터를 누르면 자세히 볼 수 있습니다</p>
+        <div className="ml-auto flex flex-col items-end gap-2">
+          {/* 이름 있는 창으로 열어야 새 창에 로그인 정보(sessionStorage)가 이어지고, 다시 눌러도 같은 창을 쓴다. */}
+          <Link
+            href="/workplace"
+            target="workplace"
+            className={cn(buttonVariants({ variant: "outline", size: "lg" }))}
+          >
+            <Armchair aria-hidden="true" />
+            작업장 이동
+          </Link>
+          <p className="text-sm text-muted-foreground">구성원 {agents.length}명 · 캐릭터를 누르면 자세히 볼 수 있습니다</p>
+        </div>
       </header>
 
       <div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_300px]">

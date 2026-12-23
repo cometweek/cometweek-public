@@ -1,4 +1,4 @@
-from ..model.auth_model import AdminLoginResponse, AdminUser
+from ..model.auth_model import AdminLoginResponse, AdminUser, SignedInUser
 from ..repository.auth_repository import AuthRejectedError, AuthRepository
 
 ADMIN_EMAIL = "well@cometweek.com"
@@ -33,6 +33,13 @@ class AuthService:
             raise AuthRejectedError("토큰이 승인되지 않았습니다.")
         if not self._is_admin(user.email):
             raise NotAdminError("관리자 계정이 아닙니다.")
+
+    def verify_user(self, access_token: str) -> SignedInUser:
+        """토큰의 주인이 이메일 인증까지 마친 사용자인지 Supabase에 확인한다."""
+        user = self.repository.find_user(access_token)
+        if not user or not user.email or not user.email_confirmed_at:
+            raise AuthRejectedError("토큰이 승인되지 않았습니다.")
+        return SignedInUser(email=user.email.strip().lower(), access_token=access_token)
 
     @staticmethod
     def _is_admin(email: str | None) -> bool:

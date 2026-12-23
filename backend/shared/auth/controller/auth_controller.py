@@ -3,7 +3,7 @@ from typing import Annotated
 from fastapi import APIRouter, Depends, HTTPException
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 
-from ..model.auth_model import AdminLoginRequest, AdminLoginResponse
+from ..model.auth_model import AdminLoginRequest, AdminLoginResponse, SignedInUser
 from ..repository.auth_repository import (
     AuthConfigError,
     AuthRejectedError,
@@ -50,3 +50,21 @@ def require_admin(
     except NotAdminError as error:
         raise HTTPException(status_code=403, detail=str(error)) from error
     return credentials.credentials
+
+
+def require_user(
+    credentials: Annotated[HTTPAuthorizationCredentials | None, Depends(bearer_scheme)],
+) -> SignedInUser:
+    """로그인한 사용자만 통과시키는 검사. 이메일과 토큰을 돌려준다."""
+    if credentials is None:
+        raise HTTPException(status_code=401, detail="로그인이 필요합니다.")
+    try:
+        return AuthService().verify_user(credentials.credentials)
+    except AuthConfigError as error:
+        raise HTTPException(status_code=500, detail=str(error)) from error
+    except AuthUnavailableError as error:
+        raise HTTPException(status_code=502, detail=str(error)) from error
+    except AuthRejectedError as error:
+        raise HTTPException(
+            status_code=401, detail="로그인이 만료되었습니다. 다시 로그인해 주세요."
+        ) from error

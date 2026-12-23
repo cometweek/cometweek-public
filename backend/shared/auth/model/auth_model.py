@@ -15,3 +15,8 @@ class AdminLoginResponse(BaseModel):
     ok: bool
     user: AdminUser
     access_token: str
+
+
+class SignedInUser(BaseModel):
+    email: str
+    access_token: str
