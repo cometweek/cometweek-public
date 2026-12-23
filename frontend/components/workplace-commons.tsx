@@ -1,5 +1,5 @@
 import type { ReactNode } from "react";
-import { ChairButton, CharacterFigure, OfficeDesk, type CharacterKey } from "@/components/workplace-characters";
+import { ChairButton, CharacterFigure, getTextWidth, OfficeDesk, type CharacterAct, type CharacterKey } from "@/components/workplace-characters";
 import {
   Books,
   OfficeWindow,
@@ -155,8 +155,9 @@ export const SEATED_SCALE = 0.47;
 
 export type MeetingSeat = {
   member_id: string;
-  member_name: string;
+  agent_name: string;
   character: CharacterKey;
+  act?: CharacterAct;
   color: string;
   presence_color: string;
   seated: boolean;
@@ -164,8 +165,8 @@ export type MeetingSeat = {
   onSelect?: () => void;
 };
 
-/** 팔걸이가 둥근 회의 의자. 앉은 캐릭터(children)는 좌석과 앞쪽 팔걸이 사이에 그린다. */
-function LoungeChair({ x, y, color, side, children }: Point & { color: string; side: SeatSide; children?: ReactNode }) {
+/** 팔걸이가 둥근 의자. 앉은 캐릭터(children)는 좌석과 앞쪽 팔걸이 사이에 그린다. */
+export function LoungeChair({ x, y, color, side, children }: Point & { color: string; side: SeatSide; children?: ReactNode }) {
   const edge = { stroke: "#3a2417", strokeOpacity: 0.32, strokeWidth: 1.3 };
   const seat = <ellipse cx={0} cy={0} rx={21} ry={11.5} fill="#fff1d8" {...edge} />;
 
@@ -203,12 +204,17 @@ function LoungeChair({ x, y, color, side, children }: Point & { color: string; s
   );
 }
 
-/** 앉거나 서 있는 사람의 이름표. */
-export function SeatTag({ x, y, children, width }: Point & { width: number; children: ReactNode }) {
+/** 앉거나 서 있는 사람의 이름표. 이름 앞의 동그라미는 접속 상태 색이다. */
+export function NameTag({ x, y, name, presence_color }: Point & { name: string; presence_color: string }) {
+  const text_width = getTextWidth(name, 10);
+  const width = text_width + 23;
   return (
-    <g transform={`translate(${x} ${y})`}>
+    <g transform={`translate(${x} ${y})`} pointerEvents="none">
       <rect x={-width / 2} y={-8} width={width} height={16} rx={8} fill="#fffaf0" stroke="#7c523a" strokeWidth={0.8} />
-      {children}
+      <circle cx={-width / 2 + 9} cy={0} r={3} fill={presence_color} />
+      <text x={5} y={3.6} textAnchor="middle" fontSize={10} fontWeight={700} fill="#3f2a18">
+        {name}
+      </text>
     </g>
   );
 }
@@ -225,17 +231,12 @@ function MeetingChair({ seat, position }: { seat: MeetingSeat; position: Point &
       <LoungeChair x={x} y={y} color={seat.color} side={side}>
         {seat.seated && (
           <g transform={`scale(${SEATED_SCALE})`}>
-            <CharacterFigure character={seat.character} />
+            <CharacterFigure character={seat.character} act={seat.act} />
           </g>
         )}
       </LoungeChair>
       {seat.seated && (
-        <SeatTag x={name_x} y={name_y} width={52}>
-          <circle cx={-17} cy={0} r={3} fill={seat.presence_color} />
-          <text x={5} y={3.6} textAnchor="middle" fontSize={10} fontWeight={700} fill="#3f2a18">
-            {seat.member_name}
-          </text>
-        </SeatTag>
+        <NameTag x={name_x} y={name_y} name={seat.agent_name} presence_color={seat.presence_color} />
       )}
     </ChairButton>
   );

@@ -1,39 +1,54 @@
 "use client";
 
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState, type FormEvent } from "react";
 import Link from "next/link";
 import { Building2, GraduationCap } from "lucide-react";
 import { Button, buttonVariants } from "@/components/ui/button";
-import { ChairButton, CharacterFigure, OfficeDesk, type CharacterKey } from "@/components/workplace-characters";
 import {
-  Building,
-  EmptyRoom,
-  MEETING_SEATS,
-  MeetingRoom,
-  SEATED_SCALE,
-  SideDoor,
-} from "@/components/workplace-commons";
-import { WorkplaceChat } from "@/components/workplace-chat";
-import { getLobbySpot, isPantry, Lobby, type LobbyKey } from "@/components/workplace-lobby";
+  ChairButton,
+  CharacterFigure,
+  OfficeDesk,
+  type CharacterAct,
+  type CharacterKey,
+} from "@/components/workplace-characters";
+import { Building, EmptyRoom, LoungeChair, MeetingRoom, NameTag, SEATED_SCALE, SideDoor } from "@/components/workplace-commons";
+import {
+  CharacterHandle,
+  EmoteBubble,
+  EmoteMenu,
+  InteractionEffect,
+  InteractionMenu,
+  useDismiss,
+} from "@/components/workplace-interactions";
+import { isPantry, Lobby, type LobbyKey } from "@/components/workplace-lobby";
 import { getRugColors, PersonalOffice, type RoleKey } from "@/components/workplace-offices";
+import {
+  getGuestSeat,
+  getHostSeat,
+  getPath,
+  getStep,
+  GUEST_SCALE,
+  isLobby,
+  isSamePlace,
+  LOBBY,
+  MEETING,
+  PLAN,
+  ROOM_SCALE,
+  ROOMS,
+  type EmoteKey,
+  type InteractionKey,
+  type LocationKey,
+  type Place,
+  type Step,
+  type WorkplaceMember,
+} from "@/components/workplace-paths";
+import { Input } from "@/components/ui/input";
 import { buildApiUrl } from "@/lib/api";
 import { cn } from "@/lib/utils";
 import { useAppStore } from "@/store/app-store";
 
 type Point = { x: number; y: number };
-type LocationKey = "office" | "meeting" | LobbyKey;
-type PresenceKey = "online" | "offline" | "meeting" | "away";
-
-type WorkplaceMember = {
-  member_id: string;
-  member_name: string;
-  character: CharacterKey;
-  role: RoleKey;
-  room_name: string;
-  room: number;
-  presence: PresenceKey;
-  location: LocationKey;
-};
+type PresenceKey = WorkplaceMember["presence"];
 
 // 배치도 위아래에 있는 것(상단 메뉴, 경로, 제목 줄, 색 안내)의 높이. 이만큼 빼면 스크롤 없이 한 화면에 들어온다.
 const AROUND_PLAN_HEIGHT = "13.25rem";
@@ -54,35 +69,48 @@ const PRESENCE: Record<PresenceKey, { label: string; color: string }> = {
 };
 const PRESENCE_ORDER: PresenceKey[] = ["online", "offline", "meeting", "away"];
 
-// 건물 평면도. 한가운데 회의실이 양옆 프로젝트실 네 곳, 위쪽 빈 방과 벽을 맞대고 문으로만 이어진다.
-const PLAN = { width: 1460, height: 914 };
-const ROOM_SCALE = 1.45;
-const LOBBY = { x: 14, y: 736, scale: 1.3 };
-const MEETING = { x: 530, y: 193, scale: 400 / 306 };
+// 감정과 상호작용이 곧바로 보이도록 자주 보내고, 가려진 창은 천천히 보낸다.
+const HEARTBEAT_INTERVAL_MS = 5_000;
+const HIDDEN_HEARTBEAT_INTERVAL_MS = 15_000;
+// 창을 닫을 때도 "가려짐" 신호가 먼저 온다. 잠깐 기다렸다 보내야 나갔다는 신호를 덮어쓰지 않는다.
+const HIDDEN_DELAY_MS = 1_000;
 
-// 방 번호 순서: 왼쪽 위, 오른쪽 위, 왼쪽 아래, 오른쪽 아래. 인테리어와 의자 색은 방 주인의 것이라 역할을 바꿔도 그대로다.
-// door_y는 회의실로 난 문의 위쪽 끝이다.
-const ROOMS = [
-  { x: 14, y: 28, door_x: 530, door_y: 298, meeting_side: "right", interior: "DEV" },
-  { x: 930, y: 28, door_x: 930, door_y: 298, meeting_side: "left", interior: "DBA" },
-  { x: 14, y: 380, door_x: 530, door_y: 616, meeting_side: "right", interior: "AA" },
-  { x: 930, y: 380, door_x: 930, door_y: 616, meeting_side: "left", interior: "FE" },
-] as const;
+/** 나갔다고 알린다. 창이 닫히는 중에도 보내지도록 keepalive를 쓴다. 실패해도 서버가 90초 뒤에 미접속으로 바꾼다. */
+async function sendLeave(accessToken: string | null, isLogout: boolean) {
+  if (!accessToken) return;
+  try {
+    await fetch(buildApiUrl("/workplace/leave"), {
+      method: "POST",
+      keepalive: true,
+      headers: { "Content-Type": "application/json", Authorization: `Bearer ${accessToken}` },
+      body: JSON.stringify({ is_logout: isLogout }),
+    });
+  } catch {
+    // 이미 나가는 중이라 보여줄 화면이 없다.
+  }
+}
 
-const HEARTBEAT_INTERVAL_MS = 10_000;
+type SaveBody =
+  | Place
+  | { role: RoleKey }
+  | { agent_name: string }
+  | { emote: EmoteKey }
+  | { interaction: InteractionKey; target_member_id: string };
 
-/** 10초마다 접속 신호를 보내면서 모두의 상태를 받아온다. */
+/** 주기적으로 접속 신호를 보내면서 모두의 상태를 받아온다. */
 function useWorkplace() {
   const accessToken = useAppStore((state) => state.accessToken);
   const logout = useAppStore((state) => state.logout);
   const [data, setData] = useState<WorkplaceResponse | null>(null);
   const [error, setError] = useState<WorkplaceError | null>(null);
   const lastRequestRef = useRef(0);
-  const savingRef = useRef(false);
+  // 저장은 누른 순서대로 하나씩 보낸다.
+  const savingCountRef = useRef(0);
+  const lastSaveRef = useRef(Promise.resolve());
+  const lastHeartbeatAtRef = useRef(0);
 
   const send = useCallback(
-    async (path: string, body: { is_away: boolean } | { location: LocationKey } | { role: RoleKey }) => {
-      const requestId = ++lastRequestRef.current;
+    async (path: string, body: { is_away: boolean } | SaveBody, requestId: number) => {
       try {
         const response = await fetch(buildApiUrl(path), {
           method: "POST",
@@ -111,100 +139,88 @@ function useWorkplace() {
   );
 
   useEffect(() => {
+    let lastHeartbeat = Promise.resolve();
+    let hiddenTimer = 0;
+
     function sendHeartbeat() {
-      if (!savingRef.current) void send("/workplace/heartbeat", { is_away: document.hidden });
+      if (savingCountRef.current > 0) return;
+      lastHeartbeatAtRef.current = Date.now();
+      lastHeartbeat = send("/workplace/heartbeat", { is_away: document.hidden }, ++lastRequestRef.current);
+    }
+    function handleTimer() {
+      // 타이머가 조금 일찍 울려도 건너뛰지 않게 여유를 둔다.
+      if (!document.hidden || Date.now() - lastHeartbeatAtRef.current >= HIDDEN_HEARTBEAT_INTERVAL_MS - 500) sendHeartbeat();
+    }
+    function handleVisibilityChange() {
+      window.clearTimeout(hiddenTimer);
+      if (document.hidden) hiddenTimer = window.setTimeout(sendHeartbeat, HIDDEN_DELAY_MS);
+      else sendHeartbeat();
+    }
+    function handlePageHide() {
+      window.clearTimeout(hiddenTimer);
+      void sendLeave(accessToken, false);
     }
 
     sendHeartbeat();
-    const timer = window.setInterval(sendHeartbeat, HEARTBEAT_INTERVAL_MS);
-    document.addEventListener("visibilitychange", sendHeartbeat);
+    const timer = window.setInterval(handleTimer, HEARTBEAT_INTERVAL_MS);
+    document.addEventListener("visibilitychange", handleVisibilityChange);
+    window.addEventListener("pagehide", handlePageHide);
     return () => {
       window.clearInterval(timer);
-      document.removeEventListener("visibilitychange", sendHeartbeat);
+      window.clearTimeout(hiddenTimer);
+      document.removeEventListener("visibilitychange", handleVisibilityChange);
+      window.removeEventListener("pagehide", handlePageHide);
+      // 보내던 접속 신호가 끝난 뒤에 알려야 다시 접속 중으로 바뀌지 않는다.
+      const isLogout = useAppStore.getState().accessToken === null;
+      void lastHeartbeat.then(() => sendLeave(accessToken, isLogout));
     };
-  }, [send]);
+  }, [send, accessToken]);
 
-  // 자리나 역할을 저장하는 동안에는 접속 신호와 다른 저장을 보내지 않아서 옛 상태가 되돌아오지 않는다.
+  // 저장하는 동안에는 접속 신호를 보내지 않고, 더 나중에 누른 것이 있으면 앞의 응답은 쓰지 않아서 옛 상태가 되돌아오지 않는다.
   const save = useCallback(
-    async (path: string, body: { location: LocationKey } | { role: RoleKey }) => {
-      if (savingRef.current) return;
-      savingRef.current = true;
-      await send(path, body);
-      savingRef.current = false;
+    (path: string, body: SaveBody) => {
+      const requestId = ++lastRequestRef.current;
+      savingCountRef.current += 1;
+      lastSaveRef.current = lastSaveRef.current.then(async () => {
+        await send(path, body, requestId);
+        savingCountRef.current -= 1;
+      });
     },
     [send]
   );
-  const moveTo = useCallback((location: LocationKey) => save("/workplace/location", { location }), [save]);
+  const moveTo = useCallback(
+    (place: Place) => {
+      // 마우스로 옮긴 캐릭터는 놓은 자리에 바로 둔다. 저장에 실패하면 다음 접속 신호가 되돌린다.
+      if (place.location === "free") {
+        setData((current) =>
+          current && {
+            ...current,
+            members: current.members.map((member) =>
+              member.member_id === current.my_member_id ? { ...member, ...place, interaction: null } : member
+            ),
+          }
+        );
+      }
+      save("/workplace/location", place);
+    },
+    [save]
+  );
   const changeRole = useCallback((role: RoleKey) => save("/workplace/role", { role }), [save]);
+  const changeName = useCallback((agent_name: string) => save("/workplace/agent-name", { agent_name }), [save]);
+  const showEmote = useCallback((emote: EmoteKey) => save("/workplace/emote", { emote }), [save]);
+  const interact = useCallback(
+    (interaction: InteractionKey, target_member_id: string) =>
+      save("/workplace/interaction", { interaction, target_member_id }),
+    [save]
+  );
 
-  return { data, error, moveTo, changeRole };
-}
-
-type Step = Point & { scale: number };
-
-/** 회의실 의자와 로비 자리에 있는 캐릭터의 크기. */
-const GUEST_SCALE = SEATED_SCALE * MEETING.scale;
-// 회의실에서 로비로 나가는 유리문과 그 앞 로비 바닥.
-const LOBBY_DOOR: Step = { x: 730, y: 706, scale: GUEST_SCALE };
-const LOBBY_HALL: Step = { x: 730, y: 822, scale: GUEST_SCALE };
-
-const isLobby = (location: LocationKey): location is LobbyKey => location !== "office" && location !== "meeting";
-
-/** 자기 책상 옆 → 방 문 → 회의실 안쪽. */
-function getPathFromOffice(roomIndex: number): Step[] {
-  const room = ROOMS[roomIndex];
-  const direction = room.meeting_side === "right" ? 1 : -1;
-  const officeScale = 0.64 * ROOM_SCALE;
-  const doorFloor = room.door_y + 48;
-
-  return [
-    { x: room.x + (178 + direction * 98) * ROOM_SCALE, y: room.y + 200 * ROOM_SCALE, scale: officeScale },
-    { x: room.door_x, y: doorFloor, scale: (officeScale + GUEST_SCALE) / 2 },
-    { x: room.door_x + direction * 60, y: doorFloor, scale: GUEST_SCALE },
-  ];
-}
-
-function getMeetingSeat(roomIndex: number): Step {
-  const seat = MEETING_SEATS[roomIndex];
-  return { x: MEETING.x + seat.x * MEETING.scale, y: MEETING.y + seat.y * MEETING.scale, scale: GUEST_SCALE };
-}
-
-/** 사무실이나 회의실 의자에서 로비 바닥까지. 원형 테이블을 가로지르지 않고 양옆으로 돌아간다. */
-function getPathToHall(roomIndex: number, from: "office" | "meeting"): Step[] {
-  const side: Step = { x: roomIndex % 2 === 0 ? 575 : 885, y: 655, scale: GUEST_SCALE };
-  const start = from === "office" ? getPathFromOffice(roomIndex) : [getMeetingSeat(roomIndex)];
-  // 위쪽 의자에서는 테이블 옆으로 먼저 비켜선다.
-  const aside = from === "meeting" && roomIndex === 0 ? getPathFromOffice(roomIndex).slice(-1) : [];
-  // 아래쪽 의자는 유리문 바로 앞이라 돌아갈 필요가 없다.
-  const around = from === "meeting" && roomIndex === 3 ? [] : [side];
-  return [...start, ...aside, ...around, LOBBY_DOOR, LOBBY_HALL];
-}
-
-function getLobbyStep(location: LobbyKey, order: number): Step {
-  const spot = getLobbySpot(location, order);
-  return { x: LOBBY.x + spot.x * LOBBY.scale, y: LOBBY.y + spot.y * LOBBY.scale, scale: GUEST_SCALE };
-}
-
-/** getOrder는 그 자리의 같은 기구 앞에서 몇 번째로 서는지 알려준다. */
-function getPath(roomIndex: number, from: LocationKey, to: LocationKey, getOrder: (location: LobbyKey) => number): Step[] {
-  if (isLobby(from)) {
-    if (isLobby(to)) {
-      const steps = [getLobbyStep(from, getOrder(from)), getLobbyStep(to, getOrder(to))];
-      // 로비 안에서 옮길 때는 탁자 앞쪽으로 돌아간다.
-      const front = steps.map((step) => ({ ...step, y: LOBBY_HALL.y + 58 }));
-      return [steps[0], ...front, steps[1]];
-    }
-    return getPath(roomIndex, to, from, getOrder).reverse();
-  }
-  if (isLobby(to)) return [...getPathToHall(roomIndex, from), getLobbyStep(to, getOrder(to))];
-  const path = [...getPathFromOffice(roomIndex), getMeetingSeat(roomIndex)];
-  return from === "office" ? path : path.reverse();
+  return { data, error, moveTo, changeRole, changeName, showEmote, interact };
 }
 
 const WALK_SPEED = 260;
 const MAX_WALK_MS = 3_600;
 
-/** 사무실, 회의실, 로비 사이를 걸어가는 캐릭터. 도착하면 onArrive를 부른다. */
+/** 한 자리에서 다른 자리로 걸어가는 캐릭터. 도착하면 onArrive를 부른다. */
 function WalkingMember({
   member,
   path,
@@ -212,9 +228,9 @@ function WalkingMember({
 }: {
   member: WorkplaceMember;
   path: Step[];
-  onArrive: (memberId: string, location: LocationKey) => void;
+  onArrive: (memberId: string, place: Place) => void;
 }) {
-  const { member_id, location } = member;
+  const { member_id, location, position_x, position_y } = member;
   const pathRef = useRef<SVGGElement>(null);
   const bounceRef = useRef<SVGGElement>(null);
   // 걷는 도중에 다른 사람이 움직여도 처음 정한 길을 끝까지 간다.
@@ -223,8 +239,9 @@ function WalkingMember({
 
   useEffect(() => {
     if (!pathRef.current || !bounceRef.current) return;
+    const place: Place = { location, position_x, position_y };
     if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
-      onArrive(member_id, location);
+      onArrive(member_id, place);
       return;
     }
 
@@ -236,9 +253,9 @@ function WalkingMember({
     const walk = pathRef.current.animate(
       steps.map((step, index) => {
         walked += distances[index];
-        return { transform: toTransform(step), offset: Math.min(walked / total, 1) };
+        return { transform: toTransform(step), offset: Math.min(walked / Math.max(total, 1), 1) };
       }),
-      { duration: Math.min((total / WALK_SPEED) * 1000, MAX_WALK_MS), fill: "forwards" }
+      { duration: Math.min((Math.max(total, 1) / WALK_SPEED) * 1000, MAX_WALK_MS), fill: "forwards" }
     );
     const bounce = bounceRef.current.animate(
       [
@@ -248,13 +265,13 @@ function WalkingMember({
       ],
       { duration: 230, iterations: Infinity, direction: "alternate" }
     );
-    walk.onfinish = () => onArrive(member_id, location);
+    walk.onfinish = () => onArrive(member_id, place);
     return () => {
       walk.onfinish = null;
       walk.cancel();
       bounce.cancel();
     };
-  }, [steps, member_id, location, onArrive]);
+  }, [steps, member_id, location, position_x, position_y, onArrive]);
 
   return (
     <g ref={pathRef} style={{ transform: toTransform(steps[0]) }} pointerEvents="none">
@@ -270,22 +287,7 @@ const ROLES: RoleKey[] = ["DEV", "DBA", "AA", "FE"];
 
 /** 내 명패 아래에 뜨는 역할 고르기. 바깥을 누르거나 Esc를 누르면 닫힌다. */
 function RoleMenu({ current, onChoose, onClose }: { current: RoleKey; onChoose: (role: RoleKey) => void; onClose: () => void }) {
-  const menuRef = useRef<SVGGElement>(null);
-
-  useEffect(() => {
-    function handlePointerDown(event: PointerEvent) {
-      if (event.target instanceof Node && !menuRef.current?.contains(event.target)) onClose();
-    }
-    function handleKeyDown(event: KeyboardEvent) {
-      if (event.key === "Escape") onClose();
-    }
-    document.addEventListener("pointerdown", handlePointerDown);
-    document.addEventListener("keydown", handleKeyDown);
-    return () => {
-      document.removeEventListener("pointerdown", handlePointerDown);
-      document.removeEventListener("keydown", handleKeyDown);
-    };
-  }, [onClose]);
+  const menuRef = useDismiss<SVGGElement>(onClose);
 
   return (
     <g ref={menuRef} transform="translate(178 214)" role="group" aria-label="역할 고르기">
@@ -322,22 +324,78 @@ function RoleMenu({ current, onChoose, onClose }: { current: RoleKey; onChoose: 
   );
 }
 
+type Visitor = { agent_name: string; character: CharacterKey; act?: CharacterAct; presence_color: string };
+
+/** 명패 아래에 뜨는 에이전트 이름 고치기. */
+function NameEditor({ room, name, onSave, onClose }: { room: number; name: string; onSave: (name: string) => void; onClose: () => void }) {
+  const formRef = useDismiss<HTMLFormElement>(onClose);
+  const [value, setValue] = useState(name);
+  const { x, y } = ROOMS[room];
+
+  function handleSubmit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    const nextName = value.trim();
+    if (!nextName) return;
+    if (nextName !== name) onSave(nextName);
+    onClose();
+  }
+
+  return (
+    <form
+      ref={formRef}
+      onSubmit={handleSubmit}
+      aria-label="에이전트 이름 바꾸기"
+      className="absolute z-10 flex -translate-x-1/2 -translate-y-1/2 gap-1.5 rounded-lg border bg-card p-1.5 shadow-lg"
+      style={{ left: `${((x + 178 * ROOM_SCALE) / PLAN.width) * 100}%`, top: `${((y + 214 * ROOM_SCALE) / PLAN.height) * 100}%` }}
+    >
+      <Input
+        autoFocus
+        aria-label="에이전트 이름"
+        value={value}
+        maxLength={8}
+        required
+        onFocus={(event) => event.target.select()}
+        onChange={(event) => setValue(event.target.value)}
+        className="h-8 w-32"
+      />
+      <Button type="submit" size="sm" className="h-8">
+        저장
+      </Button>
+    </form>
+  );
+}
+
 function MemberRoom({
   member,
   at_desk,
-  onSelectChair,
+  act,
+  host_visitor,
+  guest_visitor,
+  is_mine,
+  onSelectDesk,
+  onSelectGuestChair,
+  onEditName,
   onChangeRole,
 }: {
   member: WorkplaceMember;
   at_desk: boolean;
-  onSelectChair?: () => void;
-  /** 내 방에만 있다. */
-  onChangeRole?: (role: RoleKey) => void;
+  act?: CharacterAct;
+  /** 주인이 비운 의자에 앉은 사람. */
+  host_visitor?: Visitor;
+  /** 보조 의자에 앉은 사람. */
+  guest_visitor?: Visitor;
+  is_mine: boolean;
+  onSelectDesk?: () => void;
+  onSelectGuestChair?: () => void;
+  onEditName: () => void;
+  onChangeRole: (role: RoleKey) => void;
 }) {
   const room = ROOMS[member.room];
   const [choosingRole, setChoosingRole] = useState(false);
   const closeRoleMenu = useCallback(() => setChoosingRole(false), []);
   const presence = PRESENCE[member.presence];
+  // 주인 자리에 손님이 앉아 있으면 미접속 주인의 흐린 모습은 그리지 않는다.
+  const sitter = host_visitor ?? (at_desk ? { character: member.character, act } : undefined);
 
   return (
     <g transform={`translate(${room.x} ${room.y}) scale(${ROOM_SCALE})`} role="group" aria-label={member.room_name}>
@@ -347,18 +405,36 @@ function MemberRoom({
 
       <g transform="translate(178 154) scale(0.64)">
         <OfficeDesk
-          character={at_desk ? member.character : undefined}
-          dimmed={member.presence === "offline"}
+          character={sitter?.character}
+          act={sitter?.act}
+          dimmed={!host_visitor && member.presence === "offline"}
           nameplate={member}
-          onSelectChair={onSelectChair}
-          onSelectRole={onChangeRole && (() => setChoosingRole(true))}
+          chair_label={is_mine ? undefined : `${member.agent_name}의 빈 의자에 앉기`}
+          onSelectChair={onSelectDesk}
+          onSelectName={is_mine ? onEditName : undefined}
+          onSelectRole={is_mine ? () => setChoosingRole(true) : undefined}
         />
+      </g>
+      {host_visitor && <NameTag x={178} y={50} name={host_visitor.agent_name} presence_color={host_visitor.presence_color} />}
+
+      {/* 보조 의자 */}
+      <g transform={`translate(${room.guest_chair.x} ${room.guest_chair.y}) scale(${MEETING.scale / ROOM_SCALE})`}>
+        <ChairButton label={`${member.agent_name} 방의 보조 의자에 앉기`} onSelect={onSelectGuestChair}>
+          <LoungeChair x={0} y={0} color={getRugColors(room.interior).fill} side="top">
+            {guest_visitor && (
+              <g transform={`scale(${SEATED_SCALE})`}>
+                <CharacterFigure character={guest_visitor.character} act={guest_visitor.act} />
+              </g>
+            )}
+          </LoungeChair>
+        </ChairButton>
+        {guest_visitor && <NameTag x={0} y={-82} name={guest_visitor.agent_name} presence_color={guest_visitor.presence_color} />}
       </g>
 
       {/* 접속 상태를 나타내는 색 동그라미 */}
       <circle cx={178} cy={35} r={5.5} fill={presence.color} stroke="#ffffff" strokeWidth={2} role="img" aria-label={presence.label} />
 
-      {onChangeRole && choosingRole && (
+      {is_mine && choosingRole && (
         <RoleMenu
           current={member.role}
           onClose={closeRoleMenu}
@@ -372,31 +448,61 @@ function MemberRoom({
   );
 }
 
+/** 마우스로 옮겨 둔 캐릭터. */
+function FreeMember({ member, step, act, lifted = false }: { member: WorkplaceMember; step: Point; act?: CharacterAct; lifted?: boolean }) {
+  return (
+    <g transform={`translate(${step.x} ${step.y})`} pointerEvents="none">
+      <ellipse cx={0} cy={2} rx={27} ry={6} fill="#3a2417" opacity={lifted ? 0.18 : 0.3} />
+      <g transform={`translate(0 ${lifted ? -8 : 0}) scale(${GUEST_SCALE})`}>
+        <CharacterFigure character={member.character} walking act={act} />
+      </g>
+      <g transform={`translate(0 ${lifted ? -8 : 0}) scale(${MEETING.scale})`}>
+        <NameTag x={0} y={-82} name={member.agent_name} presence_color={PRESENCE[member.presence].color} />
+      </g>
+    </g>
+  );
+}
+
+const OFFICE: Place = { location: "office", position_x: null, position_y: null };
+const toPlace = ({ location, position_x, position_y }: Place): Place => ({ location, position_x, position_y });
+
+// 이 거리 안에 있으면 말을 걸거나 투닥거릴 수 있다.
+const NEAR_DISTANCE = 170;
+
 function WorkplaceScene({
   members,
   my_member_id,
   onMove,
+  onEditName,
   onChangeRole,
-  onOpenChat,
+  onEmote,
+  onInteract,
 }: {
   members: WorkplaceMember[];
   my_member_id: string;
-  onMove: (location: LocationKey) => void;
+  onMove: (place: Place) => void;
+  onEditName: () => void;
   onChangeRole: (role: RoleKey) => void;
-  onOpenChat: () => void;
+  onEmote: (emote: EmoteKey) => void;
+  onInteract: (interaction: InteractionKey, targetMemberId: string) => void;
 }) {
-  // 화면에서 캐릭터가 실제로 도착해 있는 곳. 서버의 location과 다르면 걸어가는 중이다.
-  const [arrived, setArrived] = useState<Record<string, LocationKey>>(() =>
-    Object.fromEntries(members.map((member) => [member.member_id, member.location]))
+  // 화면에서 캐릭터가 실제로 도착해 있는 곳. 서버의 자리와 다르면 걸어가는 중이다.
+  const [arrived, setArrived] = useState<Record<string, Place>>(() =>
+    Object.fromEntries(members.map((member) => [member.member_id, toPlace(member)]))
   );
-  const handleArrive = useCallback((memberId: string, location: LocationKey) => {
-    setArrived((current) => ({ ...current, [memberId]: location }));
+  const handleArrive = useCallback((memberId: string, place: Place) => {
+    setArrived((current) => ({ ...current, [memberId]: place }));
   }, []);
+  const [dragPoint, setDragPoint] = useState<Point | null>(null);
+  const [choosingEmote, setChoosingEmote] = useState(false);
+  const closeEmoteMenu = useCallback(() => setChoosingEmote(false), []);
 
   // 접속이 끊긴 사람은 걸어서 돌아오지 않고 바로 자기 사무실에 표시한다.
-  const disconnected = members.find((member) => member.presence === "offline" && arrived[member.member_id] !== "office");
+  const disconnected = members.find(
+    (member) => member.presence === "offline" && arrived[member.member_id].location !== "office"
+  );
   if (disconnected) {
-    setArrived({ ...arrived, [disconnected.member_id]: "office" });
+    setArrived({ ...arrived, [disconnected.member_id]: OFFICE });
   }
 
   // 내 캐릭터가 탕비실에서 동작을 마쳤는지. 동작 중에 다시 눌러도 처음부터 되풀이하지 않게 한다.
@@ -409,39 +515,83 @@ function WorkplaceScene({
     [my_member_id]
   );
 
-  const isAt = (member: WorkplaceMember, location: LocationKey) =>
-    member.location === location && arrived[member.member_id] === location;
-  const walkers = members.filter((member) => arrived[member.member_id] !== member.location);
-  // 누른 자리로 내 캐릭터가 간다. 이미 거기 있거나 걸어가는 중이면 아무 일도 하지 않는다.
   const me = members.find((member) => member.member_id === my_member_id);
+  const isMe = (member: WorkplaceMember) => member.member_id === my_member_id;
+  const hasArrived = (member: WorkplaceMember) => isSamePlace(arrived[member.member_id], member);
+  // 자리에 도착해 있고 마우스로 들고 있지 않은 사람.
+  const isSettled = (member: WorkplaceMember) => hasArrived(member) && !(isMe(member) && dragPoint);
+  const isAt = (member: WorkplaceMember, location: LocationKey) => member.location === location && isSettled(member);
+  const walkers = members.filter((member) => !hasArrived(member));
+
+  // 누른 자리로 내 캐릭터가 간다. 이미 거기 있거나 걸어가는 중이면 아무 일도 하지 않는다.
   const goTo = (location: LocationKey) => () => {
-    if (!me || !isAt(me, me.location)) return;
+    if (!me || !isSettled(me)) return;
     if (me.location !== location) {
       restedRef.current = false;
-      onMove(location);
+      onMove({ location, position_x: null, position_y: null });
     } else if (isLobby(location) && isPantry(location) && restedRef.current) {
       // 서 있는 기구를 다시 누르면 한 번 더 마시거나 먹는다.
       restedRef.current = false;
       setReplayCount((count) => count + 1);
     }
   };
-  const getChairHandler = (member: WorkplaceMember, location: LocationKey) =>
-    member.member_id === my_member_id ? goTo(location) : undefined;
-  // 다른 사람이 앉았거나 앉으러 가는 소파 자리는 누를 수 없다. 탕비실 기구는 함께 쓴다.
-  const getLobbyHandler = (location: LobbyKey) => {
-    const taken = members.some((member) => member.member_id !== my_member_id && member.location === location);
-    return taken && !isPantry(location) ? undefined : goTo(location);
+  // 다른 사람이 앉았거나 앉으러 가는 자리는 누를 수 없다. 탕비실 기구는 함께 쓴다.
+  const getSeatHandler = (location: LocationKey) => {
+    const taken = members.some((member) => !isMe(member) && member.location === location);
+    return taken && !(isLobby(location) && isPantry(location)) ? undefined : goTo(location);
+  };
+  const getDeskHandler = (owner: WorkplaceMember) => {
+    if (isMe(owner)) return goTo("office");
+    const ownerIsIn = owner.presence !== "offline" && owner.location === "office";
+    return ownerIsIn ? undefined : getSeatHandler(getHostSeat(owner.room));
   };
   // 같은 탕비실 기구 앞에서는 방 번호 순서대로 옆으로 늘어선다.
-  const getOrder = (member: WorkplaceMember, location: LobbyKey) =>
+  const getOrder = (member: WorkplaceMember, location: LocationKey) =>
     members.filter((other) => other.location === location && other.room < member.room).length;
+  const getMemberStep = (member: WorkplaceMember): Step => getStep(member, member.room, getOrder(member, member.location));
+  const getDistance = (first: Step, second: Step) => Math.hypot(first.x - second.x, first.y - second.y);
+
+  // 가까이 있는 두 사람 사이에서만 상호작용을 보여준다.
+  const interactions = members.flatMap((actor) => {
+    const target = members.find((member) => member.member_id === actor.interaction?.target_member_id);
+    if (!actor.interaction || !target || target.presence === "offline" || !isSettled(actor) || !isSettled(target)) return [];
+    const [actorStep, targetStep] = [getMemberStep(actor), getMemberStep(target)];
+    if (getDistance(actorStep, targetStep) > NEAR_DISTANCE) return [];
+    return [{ actor, target, actorStep, targetStep, interaction: actor.interaction.interaction }];
+  });
+  const getAct = (member: WorkplaceMember): CharacterAct | undefined => {
+    const found = interactions.find(({ actor, target }) => actor === member || target === member);
+    if (!found) return undefined;
+    const [mine, other] = found.actor === member ? [found.actorStep, found.targetStep] : [found.targetStep, found.actorStep];
+    return { interaction: found.interaction, direction: mine.x <= other.x ? 1 : -1 };
+  };
+
+  const myStep = me && isSettled(me) ? getMemberStep(me) : undefined;
+  const neighbor =
+    me && myStep && !getAct(me)
+      ? members
+          .filter((member) => !isMe(member) && member.presence !== "offline" && isSettled(member) && !getAct(member))
+          .map((member) => ({ member, step: getMemberStep(member) }))
+          .filter(({ step }) => getDistance(step, myStep) <= NEAR_DISTANCE)
+          .sort((first, second) => getDistance(first.step, myStep) - getDistance(second.step, myStep))[0]
+      : undefined;
+
+  const handleDrop = ({ x, y }: Point) => {
+    const place: Place = { location: "free", position_x: x, position_y: y };
+    restedRef.current = false;
+    handleArrive(my_member_id, place);
+    onMove(place);
+    setDragPoint(null);
+  };
+
   const guests = members.flatMap((member) =>
-    isLobby(member.location) && isAt(member, member.location)
+    isLobby(member.location) && isSettled(member)
       ? [
           {
             member_id: member.member_id,
-            member_name: member.member_name,
+            agent_name: member.agent_name,
             character: member.character,
+            act: getAct(member),
             order: getOrder(member, member.location),
             location: member.location,
             presence_color: PRESENCE[member.presence].color,
@@ -453,13 +603,25 @@ function WorkplaceScene({
     .sort((first, second) => first.room - second.room)
     .map((member) => ({
       member_id: member.member_id,
-      member_name: member.member_name,
+      agent_name: member.agent_name,
       character: member.character,
+      act: getAct(member),
       color: getRugColors(ROOMS[member.room].interior).fill,
       presence_color: PRESENCE[member.presence].color,
       seated: isAt(member, "meeting"),
-      onSelect: getChairHandler(member, "meeting"),
+      onSelect: isMe(member) ? goTo("meeting") : undefined,
     }));
+  const getVisitor = (location: LocationKey): Visitor | undefined => {
+    const member = members.find((candidate) => isAt(candidate, location));
+    return (
+      member && {
+        agent_name: member.agent_name,
+        character: member.character,
+        act: getAct(member),
+        presence_color: PRESENCE[member.presence].color,
+      }
+    );
+  };
 
   return (
     <svg viewBox={`0 0 ${PLAN.width} ${PLAN.height}`} className="block h-auto w-full" role="group" aria-label="1팀 작업장 배치도">
@@ -467,14 +629,26 @@ function WorkplaceScene({
       <Lobby
         {...LOBBY}
         guests={guests}
-        getHandler={getLobbyHandler}
+        getHandler={(location: LobbyKey) => getSeatHandler(location)}
         onRest={handleRest}
         replay={{ member_id: my_member_id, count: replayCount }}
       />
       <EmptyRoom x={530} y={28} />
-      <MeetingRoom {...MEETING} seats={seats} onOpenChat={me && isAt(me, "meeting") ? onOpenChat : undefined} />
+      <MeetingRoom {...MEETING} seats={seats} />
       {members.map((member) => (
-        <MemberRoom key={member.member_id} member={member} at_desk={isAt(member, "office")} onSelectChair={getChairHandler(member, "office")} onChangeRole={member.member_id === my_member_id ? onChangeRole : undefined} />
+        <MemberRoom
+          key={member.member_id}
+          member={member}
+          at_desk={isAt(member, "office")}
+          act={getAct(member)}
+          host_visitor={getVisitor(getHostSeat(member.room))}
+          guest_visitor={getVisitor(getGuestSeat(member.room))}
+          is_mine={isMe(member)}
+          onSelectDesk={getDeskHandler(member)}
+          onSelectGuestChair={getSeatHandler(getGuestSeat(member.room))}
+          onEditName={onEditName}
+          onChangeRole={onChangeRole}
+        />
       ))}
       {members.map((member) => {
         const room = ROOMS[member.room];
@@ -489,9 +663,63 @@ function WorkplaceScene({
           />
         );
       })}
+      {members
+        .filter((member) => isAt(member, "free"))
+        .map((member) => ({ member, step: getMemberStep(member) }))
+        .sort((first, second) => first.step.y - second.step.y)
+        .map(({ member, step }) => (
+          <FreeMember key={member.member_id} member={member} step={step} act={getAct(member)} />
+        ))}
       {walkers.map((member) => (
-        <WalkingMember key={`${member.member_id}-${member.location}`} member={member} path={getPath(member.room, arrived[member.member_id], member.location, (location) => getOrder(member, location))} onArrive={handleArrive} />
+        <WalkingMember
+          key={`${member.member_id}-${member.location}-${member.position_x}-${member.position_y}`}
+          member={member}
+          path={getPath(arrived[member.member_id], member, member.room, (location) => getOrder(member, location))}
+          onArrive={handleArrive}
+        />
       ))}
+      {me && dragPoint && <FreeMember member={me} step={dragPoint} lifted />}
+
+      {interactions.map(({ actor, actorStep, targetStep, interaction }) => (
+        <InteractionEffect key={`${actor.member_id}-${interaction}`} actor={actorStep} target={targetStep} interaction={interaction} />
+      ))}
+      {members.map((member) =>
+        member.emote && isSettled(member) ? (
+          <EmoteBubble key={`${member.member_id}-${member.emote}`} step={getMemberStep(member)} emote={member.emote} />
+        ) : null
+      )}
+
+      {/* 끄는 동안에도 손잡이가 남아 있어야 마우스를 계속 따라간다. */}
+      {me && hasArrived(me) && (
+        <CharacterHandle
+          step={getMemberStep(me)}
+          onTap={() => setChoosingEmote(true)}
+          onDrag={(point) => {
+            setChoosingEmote(false);
+            setDragPoint(point);
+          }}
+          onDrop={handleDrop}
+          onCancel={() => setDragPoint(null)}
+        />
+      )}
+      {myStep && neighbor && !choosingEmote && (
+        <InteractionMenu
+          me={myStep}
+          other={neighbor.step}
+          other_name={neighbor.member.agent_name}
+          onChoose={(interaction) => onInteract(interaction, neighbor.member.member_id)}
+        />
+      )}
+      {myStep && choosingEmote && (
+        <EmoteMenu
+          step={myStep}
+          onClose={closeEmoteMenu}
+          onChoose={(emote) => {
+            closeEmoteMenu();
+            onEmote(emote);
+          }}
+        />
+      )}
     </svg>
   );
 }
@@ -499,8 +727,9 @@ function WorkplaceScene({
 export function TeamWorkplace() {
   const isAdmin = useAppStore((state) => state.isAdmin);
   const logout = useAppStore((state) => state.logout);
-  const { data, error, moveTo, changeRole } = useWorkplace();
-  const [chatOpen, setChatOpen] = useState(false);
+  const { data, error, moveTo, changeRole, changeName, showEmote, interact } = useWorkplace();
+  const [editingName, setEditingName] = useState(false);
+  const closeNameEditor = useCallback(() => setEditingName(false), []);
 
   // 한 번 불러온 뒤의 일시적인 끊김은 화면을 유지하고 아래쪽에 알린다.
   if (error && (!data || error.forbidden)) {
@@ -521,7 +750,7 @@ export function TeamWorkplace() {
 
   // 배치도에 없는 방 번호는 그리지 않는다.
   const members = data.members.filter((member) => member.room in ROOMS);
-  const myLocation = members.find((member) => member.member_id === data.my_member_id)?.location;
+  const me = members.find((member) => member.member_id === data.my_member_id);
   const onlineCount = members.filter((member) => member.presence !== "offline").length;
 
   return (
@@ -546,16 +775,20 @@ export function TeamWorkplace() {
         className="mx-auto flex w-full flex-col gap-2"
         style={{ maxWidth: `max(40rem, calc((100svh - ${AROUND_PLAN_HEIGHT}) * ${PLAN.width / PLAN.height}))` }}
       >
-        <WorkplaceScene
-          members={members}
-          my_member_id={data.my_member_id}
-          onMove={(location) => {
-            setChatOpen(false);
-            void moveTo(location);
-          }}
-          onChangeRole={(role) => void changeRole(role)}
-          onOpenChat={() => setChatOpen(true)}
-        />
+        <div className="relative">
+          <WorkplaceScene
+            members={members}
+            my_member_id={data.my_member_id}
+            onMove={moveTo}
+            onEditName={() => setEditingName(true)}
+            onChangeRole={changeRole}
+            onEmote={showEmote}
+            onInteract={interact}
+          />
+          {me && editingName && (
+            <NameEditor room={me.room} name={me.agent_name} onSave={changeName} onClose={closeNameEditor} />
+          )}
+        </div>
 
         {error && (
           <p role="alert" className="text-sm text-destructive">
@@ -574,8 +807,6 @@ export function TeamWorkplace() {
           </ul>
         </footer>
 
-        {/* 채팅은 회의실에 앉아 있는 동안에만 쓴다. */}
-        {chatOpen && myLocation === "meeting" && <WorkplaceChat onClose={() => setChatOpen(false)} />}
       </div>
     </section>
   );

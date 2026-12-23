@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { ArrowLeft } from "lucide-react";
 import { LoginForm } from "@/components/login-form";
+import { PasswordChangeForm } from "@/components/password-change-form";
 import { Button } from "@/components/ui/button";
 import { useAppStore } from "@/store/app-store";
 
@@ -13,6 +14,8 @@ export default function LoginPage() {
   const loggingIn = useAppStore((state) => state.loggingIn);
   const loginError = useAppStore((state) => state.loginError);
   const clearLoginError = useAppStore((state) => state.clearLoginError);
+
+  const mustChangePassword = useAppStore((state) => state.pendingCredentials !== null);
 
   async function handleLogin(credentials: { email: string; password: string }) {
     const ok = await login(credentials);
@@ -24,6 +27,14 @@ export default function LoginPage() {
   function handleGoogleLogin() {
     clearLoginError();
     router.push("/login/admin");
+  }
+
+  if (mustChangePassword) {
+    return (
+      <main className="flex flex-1 items-center justify-center p-4">
+        <PasswordChangeForm onChanged={() => router.push("/")} />
+      </main>
+    );
   }
 
   return (

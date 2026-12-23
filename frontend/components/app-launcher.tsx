@@ -72,7 +72,7 @@ export function AppLauncher() {
   const [open, setOpen] = useState(false);
   const router = useRouter();
   const loggedIn = useAppStore((state) => state.loggedIn);
-  const logout = useAppStore((state) => state.logout);
+  const logout = useAppStore((state) => state.logoutAllWindows);
   const clearLoginError = useAppStore((state) => state.clearLoginError);
 
   const itemClassName =

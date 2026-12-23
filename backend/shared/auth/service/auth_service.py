@@ -1,5 +1,5 @@
-from ..model.auth_model import AdminLoginResponse, AdminUser, SignedInUser
-from ..repository.auth_repository import AuthRejectedError, AuthRepository
+from ..model.auth_model import AdminLoginResponse, AdminUser, PasswordChangeResponse, SignedInUser
+from ..repository.auth_repository import AuthRejectedError, AuthRepository, PasswordNotAcceptedError
 
 ADMIN_EMAIL = "well@cometweek.com"
 
@@ -33,6 +33,13 @@ class AuthService:
             raise AuthRejectedError("토큰이 승인되지 않았습니다.")
         if not self._is_admin(user.email):
             raise NotAdminError("관리자 계정이 아닙니다.")
+
+    def change_password(self, email: str, current_password: str, new_password: str) -> PasswordChangeResponse:
+        """임시 비밀번호를 본인이 정한 비밀번호로 바꾸고 로그인을 마친다."""
+        if new_password == current_password:
+            raise PasswordNotAcceptedError("지금 비밀번호와 다른 비밀번호로 정해 주세요.")
+        access_token = self.repository.change_password(email.strip(), current_password, new_password)
+        return PasswordChangeResponse(ok=True, access_token=access_token)
 
     def verify_user(self, access_token: str) -> SignedInUser:
         """토큰의 주인이 이메일 인증까지 마친 사용자인지 Supabase에 확인한다."""

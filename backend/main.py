@@ -202,8 +202,13 @@ def login(data: LoginRequest):
             detail="슈파베이스 인증 승인을 받지 못했습니다.",
         )
 
+    # 임시 비밀번호면 새 비밀번호를 정할 때까지 토큰을 주지 않는다. (/login/password)
+    if (auth_response.user.user_metadata or {}).get("must_change_password"):
+        return {"ok": True, "must_change_password": True}
+
     return {
         "ok": True,
+        "must_change_password": False,
         "user": {
             "id": auth_response.user.id,
             "email": auth_response.user.email,

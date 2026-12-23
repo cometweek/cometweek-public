@@ -1,4 +1,4 @@
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 
 
 class AdminLoginRequest(BaseModel):
@@ -14,6 +14,18 @@ class AdminUser(BaseModel):
 class AdminLoginResponse(BaseModel):
     ok: bool
     user: AdminUser
+    access_token: str
+
+
+class PasswordChangeRequest(BaseModel):
+    email: str
+    current_password: str
+    # Supabase가 쓰는 bcrypt는 72바이트까지만 구분한다.
+    new_password: str = Field(min_length=8, max_length=72)
+
+
+class PasswordChangeResponse(BaseModel):
+    ok: bool
     access_token: str
 
 

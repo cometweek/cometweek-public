@@ -25,7 +25,10 @@ class WorkplaceRepository:
         try:
             response = (
                 client.table("workplace_members")
-                .select("member_id, email, role, location, is_away, last_seen_at")
+                .select(
+                    "member_id, email, agent_name, role, location, position_x, position_y, is_away, last_seen_at, "
+                    "emote, emote_at, interaction, interaction_with, interaction_at"
+                )
                 .execute()
             )
         except (APIError, httpx.HTTPError) as error:

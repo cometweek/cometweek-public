@@ -4,8 +4,9 @@ import { buildApiUrl } from "@/lib/api";
 
 type LoginResponse = {
   ok?: boolean;
+  must_change_password?: boolean;
   access_token?: string;
-  detail?: string;
+  detail?: unknown;
 };
 
 type Credentials = { email: string; password: string };
@@ -17,6 +18,8 @@ type AppState = {
   authHydrated: boolean;
   loggingIn: boolean;
   loginError: string | null;
+  /** 임시 비밀번호로 로그인해서 새 비밀번호를 정해야 하는 사람. 저장하지 않고 메모리에만 둔다. */
+  pendingCredentials: Credentials | null;
   menuOpen: boolean;
   mailModalOpen: boolean;
   darkMode: boolean;
@@ -24,7 +27,11 @@ type AppState = {
   dateValue: string;
   login: (credentials: Credentials) => Promise<boolean>;
   loginAdmin: (credentials: Credentials) => Promise<boolean>;
+  /** 새 비밀번호를 정하고 로그인을 마친다. */
+  changePassword: (newPassword: string) => Promise<boolean>;
   logout: () => void;
+  /** 같은 계정으로 열어 둔 다른 창(작업장 등)까지 함께 로그아웃한다. */
+  logoutAllWindows: () => void;
   clearLoginError: () => void;
   toggleMenu: () => void;
   setMailModalOpen: (open: boolean) => void;
@@ -35,8 +42,8 @@ type AppState = {
 
 /** Send credentials to a FastAPI login endpoint and store the approved session. */
 async function requestLogin(
-  path: "/login" | "/admin/login",
-  credentials: Credentials,
+  path: "/login" | "/admin/login" | "/login/password",
+  body: Credentials | { email: string; current_password: string; new_password: string },
   isAdmin: boolean,
   set: (partial: Partial<AppState>) => void
 ): Promise<boolean> {
@@ -45,13 +52,17 @@ async function requestLogin(
     const response = await fetch(buildApiUrl(path), {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify(credentials),
+      body: JSON.stringify(body),
     });
 
     const data: LoginResponse = await response.json().catch(() => ({}));
+    if (response.ok && data.must_change_password && "password" in body) {
+      set({ pendingCredentials: body });
+      return false;
+    }
     if (!response.ok || !data.ok || !data.access_token) {
       set({
-        loginError: data.detail || "아이디 또는 비밀번호를 확인해 주세요.",
+        loginError: typeof data.detail === "string" ? data.detail : "아이디 또는 비밀번호를 확인해 주세요.",
       });
       return false;
     }
@@ -60,6 +71,7 @@ async function requestLogin(
       loggedIn: true,
       isAdmin,
       accessToken: data.access_token,
+      pendingCredentials: null,
       authHydrated: true,
       loginError: null,
     });
@@ -72,15 +84,39 @@ async function requestLogin(
   }
 }
 
+const LOGOUT_CHANNEL = "tweek-logout";
+
+/** 토큰에 적힌 계정 id. 창끼리 같은 계정인지 비교할 때만 쓰고, 권한 확인은 백엔드가 한다. */
+function getAccountId(accessToken: string | null): string | null {
+  try {
+    const payload = (accessToken ?? "").split(".")[1].replace(/-/g, "+").replace(/_/g, "/");
+    const claims: { sub?: string } = JSON.parse(atob(payload));
+    return claims.sub ?? null;
+  } catch {
+    return null;
+  }
+}
+
+/** 다른 창에서 같은 계정이 로그아웃하면 이 창도 로그아웃한다. 돌려준 함수를 부르면 그만 듣는다. */
+export function listenForLogout(): () => void {
+  const channel = new BroadcastChannel(LOGOUT_CHANNEL);
+  channel.onmessage = (event: MessageEvent<string>) => {
+    const { accessToken, logout } = useAppStore.getState();
+    if (getAccountId(accessToken) === event.data) logout();
+  };
+  return () => channel.close();
+}
+
 export const useAppStore = create<AppState>()(
   persist(
-    (set) => ({
+    (set, get) => ({
       loggedIn: false,
       isAdmin: false,
       accessToken: null,
       authHydrated: false,
       loggingIn: false,
       loginError: null,
+      pendingCredentials: null,
       menuOpen: false,
       mailModalOpen: false,
       darkMode: true,
@@ -90,7 +126,24 @@ export const useAppStore = create<AppState>()(
       login: (credentials) => requestLogin("/login", credentials, false, set),
       loginAdmin: (credentials) => requestLogin("/admin/login", credentials, true, set),
 
-      logout: () => set({ loggedIn: false, isAdmin: false, accessToken: null, loginError: null }),
+      changePassword: async (newPassword) => {
+        const pending = get().pendingCredentials;
+        if (!pending) return false;
+        const body = { email: pending.email, current_password: pending.password, new_password: newPassword };
+        return requestLogin("/login/password", body, false, set);
+      },
+
+      logout: () =>
+        set({ loggedIn: false, isAdmin: false, accessToken: null, loginError: null, pendingCredentials: null }),
+      logoutAllWindows: () => {
+        const accountId = getAccountId(get().accessToken);
+        if (accountId) {
+          const channel = new BroadcastChannel(LOGOUT_CHANNEL);
+          channel.postMessage(accountId);
+          channel.close();
+        }
+        get().logout();
+      },
       clearLoginError: () => set({ loginError: null }),
       toggleMenu: () => set((state) => ({ menuOpen: !state.menuOpen })),
       setMailModalOpen: (open) => set({ mailModalOpen: open }),

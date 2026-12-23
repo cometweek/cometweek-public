@@ -3,9 +3,10 @@ import {
   ChairButton,
   CharacterFigure,
   FEET_COLORS,
+  type CharacterAct,
   type CharacterKey,
 } from "@/components/workplace-characters";
-import { SeatTag } from "@/components/workplace-commons";
+import { NameTag } from "@/components/workplace-commons";
 import { PottedPlant } from "@/components/workplace-offices";
 
 type Point = { x: number; y: number };
@@ -16,8 +17,9 @@ export type LobbyKey = SofaKey | PantryKey;
 
 export type LobbyGuest = {
   member_id: string;
-  member_name: string;
+  agent_name: string;
   character: CharacterKey;
+  act?: CharacterAct;
   order: number;
   location: LobbyKey;
   presence_color: string;
@@ -54,12 +56,7 @@ export function getLobbySpot(location: LobbyKey, order: number): Point {
 
 function GuestTag({ guest, x, y }: Point & { guest: LobbyGuest }) {
   return (
-    <SeatTag x={x} y={y} width={52}>
-      <circle cx={-17} cy={0} r={3} fill={guest.presence_color} />
-      <text x={5} y={3.6} textAnchor="middle" fontSize={10} fontWeight={700} fill="#3f2a18">
-        {guest.member_name}
-      </text>
-    </SeatTag>
+    <NameTag x={x} y={y} name={guest.agent_name} presence_color={guest.presence_color} />
   );
 }
 
@@ -103,7 +100,7 @@ function LobbySofa({
           />
           {guest && (
             <g transform={`translate(${x} 2) scale(${GUEST_SCALE})`}>
-              <CharacterFigure character={guest.character} />
+              <CharacterFigure character={guest.character} act={guest.act} />
             </g>
           )}
         </ChairButton>
@@ -318,11 +315,11 @@ function Sparkles() {
 }
 
 const CONSUME_MS: Record<PantryKey, number> = { coffee: 2600, water: 2400, snack: 2200 };
-const CONSUME_COUNT = 2;
+const CONSUME_COUNT = 1;
 const JUMP_MS = 620;
 const JUMP_COUNT = 2;
 
-/** 두 번 마시거나 먹고, 웃으며 만세 점프를 두 번 한 뒤 기본 자세로 돌아오는 캐릭터. */
+/** 한 번 마시거나 먹고, 웃으며 만세 점프를 두 번 한 뒤 기본 자세로 돌아오는 캐릭터. */
 function PantryGuest({ guest, action, onRest }: { guest: LobbyGuest; action: PantryKey; onRest: (memberId: string) => void }) {
   const [phase, setPhase] = useState<"consuming" | "cheering" | "resting">("consuming");
   const handRef = useRef<SVGGElement>(null);
@@ -408,7 +405,7 @@ function PantryGuest({ guest, action, onRest }: { guest: LobbyGuest; action: Pan
       <g ref={jumpRef}>
         <g transform={`scale(${GUEST_SCALE})`}>
           <g ref={bodyRef}>
-            <CharacterFigure character={guest.character} walking cheering={phase === "cheering"} />
+            <CharacterFigure character={guest.character} walking cheering={phase === "cheering"} act={guest.act} />
           </g>
           {phase === "consuming" && (
             <g ref={handRef} style={{ transform: "translate(27px, -36px)" }}>

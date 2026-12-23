@@ -1,6 +1,7 @@
 "use client";
 
 import { LoginForm } from "@/components/login-form";
+import { PasswordChangeForm } from "@/components/password-change-form";
 import { TeamWorkplace } from "@/components/team-workplace";
 import { useAppStore } from "@/store/app-store";
 
@@ -11,8 +12,18 @@ export default function WorkplacePage() {
   const loggingIn = useAppStore((state) => state.loggingIn);
   const loginError = useAppStore((state) => state.loginError);
 
+  const mustChangePassword = useAppStore((state) => state.pendingCredentials !== null);
+
   if (!authHydrated) {
     return null;
+  }
+
+  if (mustChangePassword) {
+    return (
+      <main className="flex flex-1 items-center justify-center p-4">
+        <PasswordChangeForm />
+      </main>
+    );
   }
 
   // 팀원인지는 백엔드가 확인한다. 여기서는 로그인 여부로 화면만 나눈다.

@@ -3,11 +3,18 @@ from typing import Annotated
 from fastapi import APIRouter, Depends, HTTPException
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 
-from ..model.auth_model import AdminLoginRequest, AdminLoginResponse, SignedInUser
+from ..model.auth_model import (
+    AdminLoginRequest,
+    AdminLoginResponse,
+    PasswordChangeRequest,
+    PasswordChangeResponse,
+    SignedInUser,
+)
 from ..repository.auth_repository import (
     AuthConfigError,
     AuthRejectedError,
     AuthUnavailableError,
+    PasswordNotAcceptedError,
 )
 from ..service.auth_service import AuthService, NotAdminError
 
@@ -29,6 +36,20 @@ def login_admin(data: AdminLoginRequest) -> AdminLoginResponse:
         raise HTTPException(
             status_code=401, detail="관리자 계정이 아니거나 비밀번호가 올바르지 않습니다."
         ) from error
+
+
+@router.post("/login/password")
+def change_password(data: PasswordChangeRequest) -> PasswordChangeResponse:
+    try:
+        return AuthService().change_password(data.email, data.current_password, data.new_password)
+    except AuthConfigError as error:
+        raise HTTPException(status_code=500, detail=str(error)) from error
+    except AuthUnavailableError as error:
+        raise HTTPException(status_code=502, detail=str(error)) from error
+    except PasswordNotAcceptedError as error:
+        raise HTTPException(status_code=400, detail=str(error)) from error
+    except AuthRejectedError as error:
+        raise HTTPException(status_code=401, detail="아이디 또는 비밀번호가 올바르지 않습니다.") from error
 
 
 def require_admin(

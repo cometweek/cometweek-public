@@ -4,13 +4,14 @@ import { useEffect, type ReactNode } from "react";
 import { MailModal } from "@/components/mail-modal";
 import { NavigationHeader } from "@/components/navigation";
 import { PageBreadcrumb } from "@/components/page-breadcrumb";
-import { useAppStore } from "@/store/app-store";
+import { listenForLogout, useAppStore } from "@/store/app-store";
 
 export function AppShell({ children }: { children: ReactNode }) {
   const darkMode = useAppStore((state) => state.darkMode);
 
   useEffect(() => {
     void useAppStore.persist.rehydrate();
+    return listenForLogout();
   }, []);
 
   useEffect(() => {

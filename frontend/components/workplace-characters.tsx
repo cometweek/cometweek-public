@@ -1,4 +1,4 @@
-import type { KeyboardEvent, ReactNode } from "react";
+import { useEffect, useRef, type KeyboardEvent, type ReactNode } from "react";
 
 export type CharacterKey = "dog" | "hamster" | "koala" | "duck";
 
@@ -183,21 +183,45 @@ const ARM_COLORS: Record<CharacterKey, { fill: string; line: string }> = {
   duck: { fill: "#fbdf74", line: "#b5822b" },
 };
 
+/** 다른 캐릭터에게 하는 동작. direction은 상대가 있는 쪽(1이면 오른쪽)이다. */
+export type CharacterAct = { interaction: "talk" | "tussle"; direction: 1 | -1 };
+
 /** 책상 없이 캐릭터만. 걸어갈 때는 발을 붙인다. 기준점은 몸 아래쪽 가운데다. */
 export function CharacterFigure({
   character,
   walking = false,
   cheering = false,
+  act,
 }: {
   character: CharacterKey;
   walking?: boolean;
   /** 웃는 얼굴로 두 팔을 번쩍 든다. */
   cheering?: boolean;
+  act?: CharacterAct;
 }) {
   const Character = CHARACTERS[character];
   const arm = ARM_COLORS[character];
+  const actRef = useRef<SVGGElement>(null);
+  const interaction = act?.interaction;
+  const direction = act?.direction ?? 1;
+
+  useEffect(() => {
+    if (!interaction || window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+    // 말할 때는 상대 쪽으로 기울며 까딱이고, 투닥거릴 때는 빠르게 부딪친다.
+    const motion = actRef.current?.animate(
+      interaction === "talk"
+        ? [{ transform: "translateY(0px) rotate(0deg)" }, { transform: `translateY(-5px) rotate(${direction * 6}deg)` }]
+        : [
+            { transform: `translateX(${direction * -8}px) rotate(${direction * -7}deg)` },
+            { transform: `translateX(${direction * 18}px) rotate(${direction * 10}deg)` },
+          ],
+      { duration: interaction === "talk" ? 420 : 150, iterations: Infinity, direction: "alternate", easing: "ease-in-out" }
+    );
+    return () => motion?.cancel();
+  }, [interaction, direction]);
+
   return (
-    <g>
+    <g ref={actRef}>
       {walking &&
         [-19, 19].map((x) => (
           <ellipse key={x} cx={x} cy={-3} rx={14} ry={7.5} fill={FEET_COLORS[character]} stroke="#5b3f2c" strokeWidth={2} />
@@ -209,7 +233,7 @@ export function CharacterFigure({
             <path d="M34,-48 Q62,-62 73,-104" stroke={arm.fill} strokeWidth={17.6} />
           </g>
         ))}
-      <Character happy={cheering} />
+      <Character happy={cheering || interaction === "talk"} />
     </g>
   );
 }
@@ -239,35 +263,52 @@ export function ChairButton({ label, onSelect, children }: { label: string; onSe
   );
 }
 
+/** 글자 폭 어림값. 한글은 한 칸, 영문과 숫자는 약 0.6칸이다. */
+export function getTextWidth(text: string, size: number): number {
+  return Array.from(text).reduce((sum, letter) => sum + (letter.charCodeAt(0) < 256 ? 0.6 : 0.95), 0) * size;
+}
+
 /** 의자와 책상. 캐릭터를 주면 앉아서 노트북으로 일하고, 명패를 주면 책상 앞에 붙인다. 기준점은 책상 윗면 가운데다. */
 export function OfficeDesk({
   character,
   dimmed = false,
+  act,
   nameplate,
+  chair_label = "프로젝트실 내 의자로 가기",
   onSelectChair,
+  onSelectName,
   onSelectRole,
 }: {
   character?: CharacterKey;
   /** 미접속이면 캐릭터를 흐리게 보여준다. */
   dimmed?: boolean;
-  nameplate?: { member_name: string; role: string };
-  /** 내 책상에만 있다. 의자를 누르면 이 자리로 온다. */
+  act?: CharacterAct;
+  nameplate?: { agent_name: string; role: string };
+  chair_label?: string;
+  /** 의자를 누르면 이 자리로 온다. 앉을 수 없으면 없다. */
   onSelectChair?: () => void;
+  /** 내 책상에만 있다. 명패의 이름을 누르면 이름을 고친다. */
+  onSelectName?: () => void;
   /** 내 책상에만 있다. 명패의 역할을 누르면 역할을 고른다. */
   onSelectRole?: () => void;
 }) {
-  const Character = character && CHARACTERS[character];
+  // 긴 이름은 글자를 줄이고 명패를 넓혀서 다 보여준다.
+  const name = nameplate?.agent_name ?? "";
+  const name_size = name.length <= 3 ? 22 : name.length <= 5 ? 19 : 16;
+  const name_width = getTextWidth(name, name_size);
+  const plate_width = Math.max(130, name_width + 74);
+  const role_x = plate_width / 2 - 52;
   return (
     <g>
       <ellipse cx={0} cy={74} rx={134} ry={13} fill="#3a2417" opacity={0.28} />
 
       {/* 의자 */}
-      <ChairButton label="프로젝트실 내 의자로 가기" onSelect={onSelectChair}>
+      <ChairButton label={chair_label} onSelect={onSelectChair}>
         <rect x={-60} y={-166} width={120} height={150} rx={30} fill="#e9cfa6" stroke="#a37d51" strokeWidth={2.2} />
         <rect x={-50} y={-156} width={100} height={130} rx={23} fill="#f3dfbf" />
-        {Character && (
+        {character && (
           <g opacity={dimmed ? 0.42 : 1}>
-            <Character happy={false} />
+            <CharacterFigure character={character} act={act} />
           </g>
         )}
       </ChairButton>
@@ -300,16 +341,19 @@ export function OfficeDesk({
       {/* 명패: 이름과 역할 */}
       {nameplate && (
         <>
-          <rect x={-65} y={24} width={130} height={40} rx={5} fill="#fff7e6" stroke="#8d5c2f" strokeWidth={1.8} />
-          <text x={-25} y={52} textAnchor="middle" fontSize={22} fontWeight={700} fill="#3f2a18">
-            {nameplate.member_name}
-          </text>
+          <rect x={-plate_width / 2} y={24} width={plate_width} height={40} rx={5} fill="#fff7e6" stroke="#8d5c2f" strokeWidth={1.8} />
+          <ChairButton label={`내 에이전트 이름 바꾸기 (지금 ${name})`} onSelect={onSelectName}>
+            <rect x={-plate_width / 2 + 4} y={28} width={plate_width - 62} height={32} rx={5} fill="transparent" className={onSelectName && "hover:fill-[#f1e2c6]"} />
+            <text x={(role_x - plate_width / 2) / 2} y={44 + name_size * 0.36} textAnchor="middle" fontSize={name_size} fontWeight={700} fill="#3f2a18">
+              {name}
+            </text>
+          </ChairButton>
           <ChairButton label={`내 역할 바꾸기 (지금 ${nameplate.role})`} onSelect={onSelectRole}>
-            <rect x={13} y={32} width={46} height={24} rx={12} fill="#304137" />
-            <text x={onSelectRole ? 32 : 36} y={49} textAnchor="middle" fontSize={onSelectRole ? 14 : 16} fontWeight={700} fill="#fff4d6">
+            <rect x={role_x} y={32} width={46} height={24} rx={12} fill="#304137" />
+            <text x={role_x + (onSelectRole ? 19 : 23)} y={49} textAnchor="middle" fontSize={onSelectRole ? 14 : 16} fontWeight={700} fill="#fff4d6">
               {nameplate.role}
             </text>
-            {onSelectRole && <path d="M48.5,42 h6 l-3,4.5 Z" fill="#fff4d6" />}
+            {onSelectRole && <path d={`M${role_x + 35.5},42 h6 l-3,4.5 Z`} fill="#fff4d6" />}
           </ChairButton>
         </>
       )}
