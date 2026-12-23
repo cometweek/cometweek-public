@@ -2,16 +2,28 @@
 
 import { useCallback, useEffect, useRef, useState, type FormEvent } from "react";
 import Link from "next/link";
-import { Building2, GraduationCap } from "lucide-react";
+import { Building2, GraduationCap, LogOut } from "lucide-react";
 import { Button, buttonVariants } from "@/components/ui/button";
 import {
   ChairButton,
   CharacterFigure,
+  LyingFigure,
   OfficeDesk,
   type CharacterAct,
   type CharacterKey,
 } from "@/components/workplace-characters";
-import { Building, EmptyRoom, LoungeChair, MeetingRoom, NameTag, SEATED_SCALE, SideDoor } from "@/components/workplace-commons";
+import {
+  Building,
+  EXILE_LYING_Y,
+  EXILE_SPOTS,
+  ExileRoom,
+  isOnExileMat,
+  LoungeChair,
+  MeetingRoom,
+  NameTag,
+  SEATED_SCALE,
+  SideDoor,
+} from "@/components/workplace-commons";
 import {
   CharacterHandle,
   EmoteBubble,
@@ -448,16 +460,40 @@ function MemberRoom({
   );
 }
 
-/** 마우스로 옮겨 둔 캐릭터. */
-function FreeMember({ member, step, act, lifted = false }: { member: WorkplaceMember; step: Point; act?: CharacterAct; lifted?: boolean }) {
+const EXILE = { x: 530, y: 28 };
+const isOnMat = ({ x, y }: Point) => isOnExileMat({ x: x - EXILE.x, y: y - EXILE.y });
+
+// 누운 순서대로 이름표를 두는 높이: 머리 위, 발밑, 머리 위 한 칸 더.
+const LYING_NAME_YS = [-58, -4, -77];
+
+/** 마우스로 옮겨 둔 캐릭터. 유배지 멍석 위에 내려놓으면 눕는다. */
+function FreeMember({
+  member,
+  step,
+  act,
+  lifted = false,
+  lying_order = 0,
+}: {
+  member: WorkplaceMember;
+  step: Point;
+  act?: CharacterAct;
+  lifted?: boolean;
+  /** 멍석에 누운 순서(왼쪽이 0). 옆 사람과 이름표가 겹치지 않게 자리를 달리한다. */
+  lying_order?: number;
+}) {
+  const lying = !lifted && isOnMat(step);
   return (
     <g transform={`translate(${step.x} ${step.y})`} pointerEvents="none">
-      <ellipse cx={0} cy={2} rx={27} ry={6} fill="#3a2417" opacity={lifted ? 0.18 : 0.3} />
+      {!lying && <ellipse cx={0} cy={2} rx={27} ry={6} fill="#3a2417" opacity={lifted ? 0.18 : 0.3} />}
       <g transform={`translate(0 ${lifted ? -8 : 0}) scale(${GUEST_SCALE})`}>
-        <CharacterFigure character={member.character} walking act={act} />
+        {lying ? (
+          <LyingFigure character={member.character} act={act} />
+        ) : (
+          <CharacterFigure character={member.character} walking act={act} />
+        )}
       </g>
       <g transform={`translate(0 ${lifted ? -8 : 0}) scale(${MEETING.scale})`}>
-        <NameTag x={0} y={-82} name={member.agent_name} presence_color={PRESENCE[member.presence].color} />
+        <NameTag x={0} y={lying ? LYING_NAME_YS[lying_order % LYING_NAME_YS.length] : -82} name={member.agent_name} presence_color={PRESENCE[member.presence].color} />
       </g>
     </g>
   );
@@ -535,6 +571,16 @@ function WorkplaceScene({
       setReplayCount((count) => count + 1);
     }
   };
+  // 유배지 멍석에서 비어 있는 자리로 간다. 자리가 정해져 있지 않으므로 마우스로 옮긴 것처럼 좌표로 저장한다.
+  const goToExile = () => {
+    if (!me || !isSettled(me)) return;
+    const spots = EXILE_SPOTS.map((spot) => ({ x: EXILE.x + spot.x, y: EXILE.y + spot.y }));
+    const isNear = (member: WorkplaceMember, spot: Point) =>
+      member.location === "free" && Math.hypot((member.position_x ?? 0) - spot.x, (member.position_y ?? 0) - spot.y) < 45;
+    if (spots.some((spot) => isNear(me, spot))) return;
+    const spot = spots.find((candidate) => !members.some((member) => !isMe(member) && isNear(member, candidate)));
+    if (spot) onMove({ location: "free", position_x: spot.x, position_y: spot.y });
+  };
   // 다른 사람이 앉았거나 앉으러 가는 자리는 누를 수 없다. 탕비실 기구는 함께 쓴다.
   const getSeatHandler = (location: LocationKey) => {
     const taken = members.some((member) => !isMe(member) && member.location === location);
@@ -577,7 +623,8 @@ function WorkplaceScene({
       : undefined;
 
   const handleDrop = ({ x, y }: Point) => {
-    const place: Place = { location: "free", position_x: x, position_y: y };
+    // 멍석에 내려놓으면 몸이 멍석 밖으로 나가지 않게 발 높이를 맞춘다.
+    const place: Place = { location: "free", position_x: x, position_y: isOnMat({ x, y }) ? EXILE.y + EXILE_LYING_Y : y };
     restedRef.current = false;
     handleArrive(my_member_id, place);
     onMove(place);
@@ -623,6 +670,20 @@ function WorkplaceScene({
     );
   };
 
+  const freeMembers = members
+    .filter((member) => isAt(member, "free"))
+    .map((member) => ({ member, step: getMemberStep(member) }))
+    .sort((first, second) => first.step.y - second.step.y);
+  // 멍석에 누운 사람들. 왼쪽부터 센다.
+  const lyingIds = freeMembers
+    .filter(({ step }) => isOnMat(step))
+    .sort((first, second) => first.step.x - second.step.x)
+    .map(({ member }) => member.member_id);
+  // 이름표가 발밑에 있는 사람은 옆 사람의 발에 가리지 않게 나중에 그린다.
+  const isNameBelow = (member: WorkplaceMember) => lyingIds.indexOf(member.member_id) % 2 === 1;
+  freeMembers.sort((first, second) => Number(isNameBelow(first.member)) - Number(isNameBelow(second.member)));
+  guests.sort((first, second) => (first.order % 2) - (second.order % 2));
+
   return (
     <svg viewBox={`0 0 ${PLAN.width} ${PLAN.height}`} className="block h-auto w-full" role="group" aria-label="1팀 작업장 배치도">
       <Building width={PLAN.width} height={PLAN.height} />
@@ -633,7 +694,11 @@ function WorkplaceScene({
         onRest={handleRest}
         replay={{ member_id: my_member_id, count: replayCount }}
       />
-      <EmptyRoom x={530} y={28} />
+      <ExileRoom
+        {...EXILE}
+        mat_open={lyingIds.length > 0}
+        onSelectMat={goToExile}
+      />
       <MeetingRoom {...MEETING} seats={seats} />
       {members.map((member) => (
         <MemberRoom
@@ -663,13 +728,15 @@ function WorkplaceScene({
           />
         );
       })}
-      {members
-        .filter((member) => isAt(member, "free"))
-        .map((member) => ({ member, step: getMemberStep(member) }))
-        .sort((first, second) => first.step.y - second.step.y)
-        .map(({ member, step }) => (
-          <FreeMember key={member.member_id} member={member} step={step} act={getAct(member)} />
-        ))}
+      {freeMembers.map(({ member, step }) => (
+        <FreeMember
+          key={member.member_id}
+          member={member}
+          step={step}
+          act={getAct(member)}
+          lying_order={Math.max(lyingIds.indexOf(member.member_id), 0)}
+        />
+      ))}
       {walkers.map((member) => (
         <WalkingMember
           key={`${member.member_id}-${member.location}-${member.position_x}-${member.position_y}`}
@@ -727,6 +794,7 @@ function WorkplaceScene({
 export function TeamWorkplace() {
   const isAdmin = useAppStore((state) => state.isAdmin);
   const logout = useAppStore((state) => state.logout);
+  const logoutAllWindows = useAppStore((state) => state.logoutAllWindows);
   const { data, error, moveTo, changeRole, changeName, showEmote, interact } = useWorkplace();
   const [editingName, setEditingName] = useState(false);
   const closeNameEditor = useCallback(() => setEditingName(false), []);
@@ -759,6 +827,10 @@ export function TeamWorkplace() {
         <div className="flex flex-wrap items-center gap-3">
           <GraduationCap className="size-7 text-emerald-700 dark:text-emerald-400" aria-hidden="true" />
           <h1 className="text-2xl font-bold tracking-tight">{data.workplace_name}</h1>
+          <Button variant="outline" size="sm" onClick={logoutAllWindows}>
+            <LogOut aria-hidden="true" />
+            로그아웃
+          </Button>
           <span className="rounded-full bg-emerald-700/10 px-3 py-1 text-sm font-semibold text-emerald-700 dark:bg-emerald-400/10 dark:text-emerald-400">
             접속 {onlineCount} / {members.length}
           </span>

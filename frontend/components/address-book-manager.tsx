@@ -101,7 +101,7 @@ export function AddressBookManager() {
           {view.status === "login_required" && (
             <>
               <p role="alert">로그인이 만료되었습니다. 다시 로그인해 주세요.</p>
-              <Link href="/login/admin" className={buttonVariants({ size: "sm" })}>
+              <Link href="/login" className={buttonVariants({ size: "sm" })}>
                 다시 로그인
               </Link>
             </>

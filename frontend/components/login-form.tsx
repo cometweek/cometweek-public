@@ -14,7 +14,6 @@ import {
 } from "@/components/ui/card"
 import {
   Field,
-  FieldDescription,
   FieldGroup,
   FieldLabel,
 } from "@/components/ui/field"
@@ -26,7 +25,8 @@ type LoginFormProps = React.ComponentProps<"div"> & {
   submitting?: boolean
   title?: string
   description?: string
-  onGoogleLogin?: () => void
+  /** 로그인 단추 아래에 붙이는 다른 로그인 방법. */
+  footer?: React.ReactNode
 }
 
 export function LoginForm({
@@ -36,7 +36,7 @@ export function LoginForm({
   submitting = false,
   title = "Login to your account",
   description = "Enter your email below to login to your account",
-  onGoogleLogin,
+  footer,
   ...props
 }: LoginFormProps) {
   const [email, setEmail] = useState("")
@@ -100,24 +100,10 @@ export function LoginForm({
                 <Button type="submit" disabled={submitting}>
                   {submitting ? "Logging in..." : "Login"}
                 </Button>
-                {onGoogleLogin && (
-                  <>
-                    <Button
-                      variant="outline"
-                      type="button"
-                      disabled={submitting}
-                      onClick={onGoogleLogin}
-                    >
-                      Login with Google
-                    </Button>
-                    <FieldDescription className="text-center">
-                      Don&apos;t have an account? <a href="#">Sign up</a>
-                    </FieldDescription>
-                  </>
-                )}
               </Field>
             </FieldGroup>
           </form>
+          {footer && <div className="mt-5">{footer}</div>}
         </CardContent>
       </Card>
     </div>

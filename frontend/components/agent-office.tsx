@@ -11,7 +11,7 @@ import { useAppStore } from "@/store/app-store";
 import { cn } from "@/lib/utils";
 
 type StatusKey = "working" | "meeting" | "reviewing" | "break";
-type RoleIconKey = "mail" | "saju";
+type RoleIconKey = "mail" | "saju" | "dev";
 
 type AgentMember = {
   agent_id: string;
@@ -217,6 +217,14 @@ function RoleIcon({ icon }: { icon: RoleIconKey }) {
         <g transform="translate(-76 -44) rotate(-8) scale(1.25)">
           <rect x={-15} y={-19} width={30} height={38} rx={3} fill="#312e81" stroke="#fbbf24" strokeWidth={2} />
           <path d="M0,-10 L8.7,5 L-8.7,5 Z M0,10 L-8.7,-5 L8.7,-5 Z" fill="none" stroke="#fbbf24" strokeWidth={2} strokeLinejoin="round" />
+        </g>
+      );
+    case "dev":
+      return (
+        <g transform="translate(-76 -42) rotate(-8) scale(1.25)">
+          <rect x={-23} y={-16} width={46} height={32} rx={4} fill="#1e293b" stroke="#38bdf8" strokeWidth={2} />
+          <path d="M-8,-7 L-15,0 L-8,7 M8,-7 L15,0 L8,7" fill="none" stroke="#7dd3fc" strokeWidth={3} strokeLinecap="round" strokeLinejoin="round" />
+          <path d="M3,-9 L-3,9" stroke="#fbbf24" strokeWidth={3} strokeLinecap="round" />
         </g>
       );
   }

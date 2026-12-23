@@ -17,7 +17,7 @@ from ..repository.workplace_repository import WorkplaceRepository
 
 WORKPLACE_NAME = "작업장"
 
-# 이름(에이전트 이름을 정하기 전까지 쓴다), 캐릭터, 방 이름. 목록 순서가 방 번호다. 역할은 각자 골라서 DB에 저장한다.
+# 이름(팀 채팅에 쓴다), 캐릭터, 방 이름. 목록 순서가 방 번호다. 역할은 각자 골라서 DB에 저장한다.
 MEMBERS = [
     ("member_01", "김경식", "hamster", "경식 프로젝트실"),
     ("member_02", "이강산", "koala", "강산 프로젝트실"),
@@ -180,7 +180,7 @@ class WorkplaceService:
 
         rows_by_id = {row["member_id"]: row for row in rows}
         members = []
-        for room, (member_id, member_name, character, room_name) in enumerate(MEMBERS):
+        for room, (member_id, _, character, room_name) in enumerate(MEMBERS):
             row = rows_by_id.get(member_id)
             if row is None:
                 continue
@@ -191,7 +191,7 @@ class WorkplaceService:
             members.append(
                 WorkplaceMember(
                     member_id=member_id,
-                    agent_name=row["agent_name"] or member_name,
+                    agent_name=row["agent_name"] or self._get_email_id(row["email"]),
                     character=character,
                     role=row["role"],
                     room_name=room_name,
@@ -213,6 +213,11 @@ class WorkplaceService:
             my_member_id=my_row["member_id"],
             members=members,
         )
+
+    @staticmethod
+    def _get_email_id(email: str) -> str:
+        """이름을 직접 정하기 전까지 쓰는 아이디. 이메일의 @ 뒤부터 .com 앞까지다."""
+        return email.split("@")[-1].removesuffix(".com")
 
     def _get_location(self, row: dict, rows: list[dict]) -> LocationKey:
         """실제로 있는 곳. 앉아 있던 의자의 주인이 돌아왔으면 보조 의자로, 거기도 찼으면 자기 사무실로 비켜난다."""

@@ -1,5 +1,6 @@
 import os
 
+import httpx
 from supabase import Client, ClientOptions, create_client
 from supabase_auth.errors import AuthApiError, AuthError, AuthRetryableError
 from supabase_auth.types import AuthResponse, User
@@ -11,6 +12,10 @@ class AuthConfigError(Exception):
 
 class AuthRejectedError(Exception):
     """Supabase가 로그인이나 토큰을 승인하지 않았을 때."""
+
+
+class GoogleNotLinkedError(Exception):
+    """구글 계정이 아직 관리자 계정에 연결되지 않았을 때."""
 
 
 class PasswordNotAcceptedError(Exception):
@@ -26,6 +31,8 @@ class AuthRepository:
     def __init__(self):
         self.supabase_url = os.environ.get("SUPABASE_URL", "").strip()
         self.supabase_key = os.environ.get("SUPABASE_KEY", "").strip()
+        self.google_client_id = os.environ.get("GOOGLE_CLIENT_ID", "").strip()
+        self.admin_google_email = os.environ.get("ADMIN_GOOGLE_EMAIL", "").strip().lower()
 
     def sign_in(self, email: str, password: str) -> AuthResponse:
         client = self._create_client()
@@ -35,6 +42,38 @@ class AuthRepository:
             raise AuthUnavailableError("슈파베이스 인증 서버에 연결할 수 없습니다.") from error
         except AuthError as error:
             raise AuthRejectedError("로그인이 승인되지 않았습니다.") from error
+
+    def sign_in_with_google(self, credential: str) -> AuthResponse:
+        """구글 ID 토큰의 서명과 발급 대상은 Supabase가 확인한다."""
+        client = self._create_client()
+        try:
+            return client.auth.sign_in_with_id_token({"provider": "google", "token": credential})
+        except AuthRetryableError as error:
+            raise AuthUnavailableError("슈파베이스 인증 서버에 연결할 수 없습니다.") from error
+        except AuthApiError as error:
+            # 신규 가입을 막아 두었으므로, 연결되지 않은 구글 계정은 가입 거부로 돌아온다.
+            if error.code == "signup_disabled":
+                raise GoogleNotLinkedError("구글 계정이 아직 연결되지 않았습니다.") from error
+            raise AuthRejectedError("구글 로그인이 승인되지 않았습니다.") from error
+        except AuthError as error:
+            raise AuthRejectedError("구글 로그인이 승인되지 않았습니다.") from error
+
+    def link_google(self, access_token: str, credential: str) -> None:
+        """로그인한 계정에 구글 계정을 연결한다. SDK에 ID 토큰 연결 기능이 없어 직접 호출한다."""
+        try:
+            response = httpx.post(
+                f"{self.supabase_url.rstrip('/')}/auth/v1/token",
+                params={"grant_type": "id_token"},
+                headers={"apikey": self.supabase_key, "Authorization": f"Bearer {access_token}"},
+                json={"provider": "google", "id_token": credential, "link_identity": True},
+                timeout=15,
+            )
+        except httpx.HTTPError as error:
+            raise AuthUnavailableError("슈파베이스 인증 서버에 연결할 수 없습니다.") from error
+        if response.status_code >= 500:
+            raise AuthUnavailableError("슈파베이스 인증 서버에 연결할 수 없습니다.")
+        if response.is_error:
+            raise AuthRejectedError("구글 계정을 연결하지 못했습니다.")
 
     def change_password(self, email: str, current_password: str, new_password: str) -> str:
         """지금 비밀번호로 로그인한 뒤 본인 비밀번호를 바꾸고, 새 토큰을 돌려준다."""

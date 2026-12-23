@@ -28,7 +28,7 @@ export type WorkplaceMember = Place & {
   interaction: { interaction: InteractionKey; target_member_id: string } | null;
 };
 
-// 건물 평면도. 한가운데 회의실이 양옆 프로젝트실 네 곳, 위쪽 빈 방과 벽을 맞대고 문으로만 이어진다.
+// 건물 평면도. 한가운데 회의실이 양옆 프로젝트실 네 곳, 위쪽 유배지와 벽을 맞대고 문으로만 이어진다.
 export const PLAN = { width: 1460, height: 914 };
 export const ROOM_SCALE = 1.45;
 export const LOBBY = { x: 14, y: 736, scale: 1.3 };
@@ -51,8 +51,8 @@ export const GUEST_SCALE = SEATED_SCALE * MEETING.scale;
 // 회의실에서 로비로 나가는 유리문과 그 앞 로비 바닥.
 const LOBBY_DOOR: Point = { x: 730, y: 706 };
 const LOBBY_HALL: Point = { x: 730, y: 822 };
-// 빈 방과 회의실을 잇는 문의 양쪽.
-const EMPTY_ROOM_EXIT: Point[] = [{ x: 851, y: 180 }, { x: 851, y: 312 }];
+// 유배지와 회의실을 잇는 문의 양쪽.
+const EXILE_EXIT: Point[] = [{ x: 851, y: 180 }, { x: 851, y: 312 }];
 const TABLE = { x: 730, y: 496, rx: 105, ry: 62 };
 
 export const isLobby = (location: LocationKey): location is LobbyKey =>
@@ -90,7 +90,7 @@ export function getStep(place: Place, ownRoom: number, order: number): Step {
   return { x: room.x + 178 * ROOM_SCALE, y: room.y + 154 * ROOM_SCALE, scale: DESK_SCALE };
 }
 
-type Zone = number | "hall" | "lobby" | "empty";
+type Zone = number | "hall" | "lobby" | "exile";
 
 function getZone(location: LocationKey, ownRoom: number, { x, y }: Point): Zone {
   if (location === "meeting") return "hall";
@@ -99,14 +99,14 @@ function getZone(location: LocationKey, ownRoom: number, { x, y }: Point): Zone 
   if (y >= LOBBY.y) return "lobby";
   if (x < MEETING.x) return y < 376 ? 0 : 2;
   if (x > 930) return y < 376 ? 1 : 3;
-  return y < MEETING.y ? "empty" : "hall";
+  return y < MEETING.y ? "exile" : "hall";
 }
 
 /** 그 구역에서 회의실 바닥까지 나가는 길. */
 function getExit(zone: Zone): Point[] {
   if (zone === "hall") return [];
   if (zone === "lobby") return [LOBBY_HALL, LOBBY_DOOR];
-  if (zone === "empty") return EMPTY_ROOM_EXIT;
+  if (zone === "exile") return EXILE_EXIT;
   const room = ROOMS[zone];
   const direction = room.meeting_side === "right" ? 1 : -1;
   return [

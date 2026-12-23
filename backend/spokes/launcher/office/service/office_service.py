@@ -11,13 +11,14 @@ STATUS_LABELS = {
 
 MAIL_WORKSPACE = AgentWorkspace(label="메일 관리", path="/admin/mail")
 SAJU_WORKSPACE = AgentWorkspace(label="사주 관리", path="/admin/saju")
+GAME_DEV_WORKSPACE = AgentWorkspace(label="게임개발실", path="/admin/game-dev")
 
 # 목록 순서가 화면 아래 구성원 박스 순서다. seat은 사무실 책상 번호, 마지막 칸은 책상 위 역할 아이콘.
 # 역할을 채우면 상태도 함께 바꾼다.
 AGENTS = [
     ("agent_04", "나비", "cat", "메일 관리자", "break", 3, MAIL_WORKSPACE, "mail"),
     ("agent_02", "보리", "bear", "사주 관리자", "break", 1, SAJU_WORKSPACE, "saju"),
-    ("agent_05", "여울", "fox", "", "break", 4, None, None),
+    ("agent_05", "여울", "fox", "개발자", "break", 4, GAME_DEV_WORKSPACE, "dev"),
     ("agent_01", "도토리", "squirrel", "", "break", 0, None, None),
     ("agent_06", "펭", "penguin", "", "break", 5, None, None),
     ("agent_03", "토비", "rabbit", "", "break", 2, None, None),

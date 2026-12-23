@@ -10,6 +10,7 @@ const SEGMENT_LABELS: Record<string, string> = {
   mail: "메일 관리",
   "crime-cctv": "범죄·CCTV 사각지대 분석",
   "feature-extraction": "피처 추출",
+  "game-dev": "게임개발실",
   login: "로그인",
   saju: "사주 풀이",
   titanic: "타이타닉 생존 분석",

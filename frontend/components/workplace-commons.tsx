@@ -1,8 +1,7 @@
 import type { ReactNode } from "react";
-import { ChairButton, CharacterFigure, getTextWidth, OfficeDesk, type CharacterAct, type CharacterKey } from "@/components/workplace-characters";
+import { ChairButton, CharacterFigure, getTextWidth, type CharacterAct, type CharacterKey } from "@/components/workplace-characters";
 import {
   Books,
-  OfficeWindow,
   PendantLamp,
   PottedPlant,
   RoomShell,
@@ -11,14 +10,13 @@ import {
 
 type Point = { x: number; y: number };
 
-const EMPTY_THEME: Theme = { wall: "#a5cdc6", wall_stripe: "#b1d6d0", panel: "#74a59c", trim: "#4f7f77", floor: "#c89a6e", floor_line: "#aa7d53", rug: "#3f7a72", rug_line: "#d8efe6" };
 const MEETING_THEME: Theme = { wall: "#e6d3b8", wall_stripe: "#eddcc4", panel: "#a9785a", trim: "#7c523a", floor: "#c39468", floor_line: "#a5774e", rug: "#6f4f83", rug_line: "#f0d9a0" };
 
 const LIGHT_COLORS = ["#fca5a5", "#fde68a", "#86efac", "#93c5fd", "#f9a8d4"];
 
 type MatColors = { fill: string; line: string };
 
-const EMPTY_MAT: MatColors = { fill: EMPTY_THEME.rug, line: EMPTY_THEME.rug_line };
+const EXILE_MAT: MatColors = { fill: "#c9a765", line: "#fff1c9" };
 
 /** 옆방과 중앙 회의실이 맞댄 벽을 뚫은 문. x는 두 방의 경계선이고, 회의실 쪽에 그 방 색의 매트를 깐다. */
 export function SideDoor({ x, y, height, mat, meeting_side }: Point & { height: number; mat: MatColors; meeting_side: "left" | "right" }) {
@@ -77,56 +75,112 @@ function RoomFrame({ width, height }: { width: number; height: number }) {
   );
 }
 
-/** 아직 쓰임을 정하지 않은 빈 방. 프로젝트실과 같은 가구만 두고 사람은 없다. 아래쪽 벽의 문이 중앙 회의실로 이어진다. */
-export function EmptyRoom({ x, y }: Point) {
-  return (
-    <g transform={`translate(${x} ${y})`}>
-      <RoomFrame width={400} height={156} />
-      <RoomShell id="empty" theme={EMPTY_THEME} width={400} height={156} wall_bottom={86} rug={{ y: 122, rx: 118, ry: 23 }}>
-        <g transform="translate(28 23) scale(0.72)">
-          <OfficeWindow x={0} y={0} sky="#bfe5f5" curtain="#4f8f86">
-            <circle cx={52} cy={12} r={6} fill="#fff0a8" />
-            <path d="M10,16 q3,-6 8,-3 q6,-3 7,3 h-15 Z" fill="#ffffff" />
-            <path d="M0,50 V39 Q20,29 40,38 Q56,31 70,37 V50 Z" fill="#7fb77e" />
-          </OfficeWindow>
-        </g>
-        {/* 풍경 액자, 시계, 벽 선반 */}
-        <rect x={100} y={22} width={34} height={25} rx={1.5} fill="#8a5a36" />
-        <rect x={103} y={25} width={28} height={19} fill="#fbe3b8" />
-        <path d="M103,44 V37 l8,-7 l7,6 l5,-4 l8,7 v5 Z" fill="#6da58f" />
-        <circle cx={125} cy={30} r={2.4} fill="#f08a5d" />
-        <circle cx={264} cy={34} r={11} fill="#8a5a36" />
-        <circle cx={264} cy={34} r={8.8} fill="#fff7e6" />
-        <path d="M264,34 V28 M264,34 L268,36" stroke="#3a2a20" strokeWidth={1.4} strokeLinecap="round" />
-        <rect x={290} y={46} width={90} height={3.5} rx={1} fill="#8a5a36" />
-        <Books x={295} y={46} count={9} height={14} />
-        <rect x={342} y={37} width={10} height={9} rx={1} fill="#f0b45f" />
-        <path d="M360,46 v-6 h9 v6 Z" fill="#c26b3f" />
-        <path d="M364.5,41 q-8,-3 -7,-11 q7,1 7,9 q0,-9 7,-10 q1,8 -7,12 Z" fill="#4f9152" />
-        <PendantLamp x={163} />
-        <PendantLamp x={237} />
+/** 멍석에 누웠을 때 발이 놓이는 높이. */
+export const EXILE_LYING_Y = 142;
 
-        <g transform="translate(200 111) scale(0.43)">
-          <OfficeDesk />
+/** 유배지 안쪽 좌표가 멍석 위인지. 여기 있는 캐릭터는 눕는다. */
+export const isOnExileMat = ({ x, y }: Point) => x >= 92 && x <= 260 && y >= 100 && y <= 150;
+
+/** 멍석 위에 눕는 자리. 방 안쪽 좌표이고, 앞사람이 있으면 다음 자리를 쓴다. */
+export const EXILE_SPOTS: Point[] = [
+  { x: 176, y: EXILE_LYING_Y },
+  { x: 120, y: EXILE_LYING_Y },
+  { x: 232, y: EXILE_LYING_Y },
+];
+
+/** 유배지. 바다 한가운데 외딴섬에 초가집 한 채와 멍석뿐이다. 멍석은 말아 두었다가 누운 사람이 있을 때만 펴고, 누르면 스스로 유배를 간다. */
+export function ExileRoom({ x, y, mat_open, onSelectMat }: Point & { mat_open: boolean; onSelectMat?: () => void }) {
+  return (
+    <g transform={`translate(${x} ${y})`} role="group" aria-label="유배지">
+      <RoomFrame width={400} height={156} />
+      <defs>
+        <linearGradient id="exile-sky" x1="0" y1="0" x2="0" y2="1">
+          <stop offset="0%" stopColor="#6d7fa8" />
+          <stop offset="100%" stopColor="#f3b98f" />
+        </linearGradient>
+        <clipPath id="exile-room">
+          <rect x={7} y={9} width={386} height={140} />
+        </clipPath>
+      </defs>
+      <g clipPath="url(#exile-room)">
+        <rect x={7} y={9} width={386} height={62} fill="url(#exile-sky)" />
+        {/* 지는 해, 먹구름, 갈매기 */}
+        <circle cx={262} cy={64} r={17} fill="#ffdf9a" />
+        <g fill="#54618a" opacity={0.75}>
+          <path d="M34,30 q2,-10 14,-8 q8,-9 19,-2 q14,-2 14,10 Z" />
+          <path d="M196,24 q2,-7 10,-6 q7,-7 15,-1 q10,-1 10,7 Z" />
         </g>
-        <PottedPlant x={48} y={138} />
-        {/* 낮은 수납장 */}
-        <g transform="translate(302 84)">
-          <ellipse cx={34} cy={29} rx={38} ry={3} fill="#3a2417" opacity={0.28} />
-          <rect width={68} height={28} rx={2} fill="#a8743f" />
-          <path d="M3,4 h30 v20 h-30 Z M35,4 h30 v20 h-30 Z" fill="#bd8850" stroke="#7b5130" strokeWidth={1.2} />
-          <path d="M28,12 v5 M40,12 v5" stroke="#f1cf8f" strokeWidth={2} strokeLinecap="round" />
+        <path d="M148,33 q5,-5 9,0 q4,-5 9,0 M172,43 q4,-4 7,0 q3,-4 7,0" fill="none" stroke="#3b3f58" strokeWidth={1.6} strokeLinecap="round" />
+        {/* 바다와 멀리 떠나는 배 */}
+        <rect x={7} y={64} width={386} height={85} fill="#4f8fa8" />
+        <path d="M250,68 h24 M254,73 h16 M20,78 q8,-4 16,0 t16,0 M330,76 q8,-4 16,0 t16,0 M22,98 q7,-3 14,0 t14,0 M356,104 q7,-3 14,0 t14,0" fill="none" stroke="#d6eef2" strokeWidth={1.6} strokeLinecap="round" opacity={0.75} />
+        <path d="M196,65 h24 l-5,7 h-14 Z" fill="#6d4a33" />
+        <path d="M207,64 V46 L219,62 Z" fill="#fff4dc" stroke="#6d4a33" strokeWidth={1} />
+
+        {/* 모래섬 */}
+        <path d="M22,152 Q30,104 96,92 Q190,76 300,92 Q374,104 384,152 Z" fill="#e8f3ef" opacity={0.7} />
+        <path d="M32,152 Q42,108 102,97 Q192,82 296,97 Q364,108 374,152 Z" fill="#ecd096" />
+        <path d="M92,112 h0.1 M150,104 h0.1 M214,102 h0.1 M262,112 h0.1 M340,132 h0.1 M60,138 h0.1 M286,140 h0.1" stroke="#c9a765" strokeWidth={3.4} strokeLinecap="round" />
+
+        {/* 초가집 */}
+        <g transform="translate(52 62)">
+          <ellipse cx={34} cy={52} rx={44} ry={5} fill="#3a2417" opacity={0.25} />
+          <rect x={6} y={22} width={56} height={30} fill="#d9b98a" stroke="#8a5a36" strokeWidth={1.4} />
+          <path d="M6,22 V52 M62,22 V52 M36,22 V52" stroke="#6d4a33" strokeWidth={2.4} />
+          <rect x={12} y={29} width={18} height={23} fill="#fff4dc" stroke="#6d4a33" strokeWidth={1.4} />
+          <path d="M18,29 V52 M24,29 V52 M12,37 H30 M12,45 H30" stroke="#6d4a33" strokeWidth={0.9} />
+          <rect x={43} y={30} width={12} height={11} fill="#4b3425" />
+          <path d="M-8,24 Q2,-2 34,-5 Q66,-2 76,24 Q34,15 -8,24 Z" fill="#c79a4b" stroke="#8a6a2e" strokeWidth={1.4} />
+          <path d="M6,17 L16,2 M20,14 L26,-2 M34,13 V-4 M48,14 L42,-2 M62,17 L52,2" stroke="#a37b35" strokeWidth={1.3} strokeLinecap="round" />
         </g>
-      </RoomShell>
+
+        {/* 휘어진 소나무 */}
+        <g transform="translate(330 122)">
+          <ellipse cx={2} cy={2} rx={22} ry={4} fill="#3a2417" opacity={0.25} />
+          <path d="M0,2 Q-10,-22 6,-40 Q14,-52 2,-68" fill="none" stroke="#7b4f2e" strokeWidth={7} strokeLinecap="round" />
+          <path d="M4,-38 Q18,-42 26,-50" fill="none" stroke="#7b4f2e" strokeWidth={4} strokeLinecap="round" />
+          <g fill="#4f7f4a" stroke="#38603a" strokeWidth={1.2}>
+            <ellipse cx={0} cy={-72} rx={25} ry={10} />
+            <ellipse cx={30} cy={-54} rx={18} ry={8} />
+            <ellipse cx={-14} cy={-58} rx={15} ry={7} />
+          </g>
+        </g>
+
+        {/* 멍석과 밥그릇 */}
+        <ChairButton label="유배지 멍석으로 가기" onSelect={onSelectMat}>
+          {mat_open ? (
+            <>
+              <ellipse cx={176} cy={140} rx={92} ry={11} fill="#3a2417" opacity={0.18} />
+              <path d="M108,82 H244 L264,147 H88 Z" fill="#d8b365" stroke="#94702f" strokeWidth={1.6} strokeLinejoin="round" className="hover:fill-[#e6c47a]" />
+              <path d="M106,90 H246 M103,99 H249 M100,109 H252 M96,121 H256 M92,134 H260 M131,82 L117,147 M153,82 L147,147 M176,82 V147 M199,82 L205,147 M221,82 L235,147" stroke="#94702f" strokeWidth={0.8} opacity={0.7} pointerEvents="none" />
+            </>
+          ) : (
+            <g transform="translate(112 118)">
+              <ellipse cx={46} cy={23} rx={56} ry={6} fill="#3a2417" opacity={0.22} />
+              <path d="M6,0 H88 A8,11 0 0 1 88,22 H6 Z" fill="#d8b365" stroke="#94702f" strokeWidth={1.6} className="hover:fill-[#e6c47a]" />
+              <path d="M8,5 H93 M10,11 H95 M8,17 H93" stroke="#94702f" strokeWidth={0.8} opacity={0.7} pointerEvents="none" />
+              {/* 돌돌 말린 끝과 묶은 끈 */}
+              <ellipse cx={6} cy={11} rx={8} ry={11} fill="#e6c47a" stroke="#94702f" strokeWidth={1.6} />
+              <path d="M6,11 q2,-3 3,0 q0,5 -4,5 q-4,-1 -4,-6 q1,-6 6,-6" fill="none" stroke="#94702f" strokeWidth={1.2} strokeLinecap="round" />
+              <path d="M30,0 q5,11 0,22 M70,0 q5,11 0,22" fill="none" stroke="#b5533c" strokeWidth={3} />
+            </g>
+          )}
+        </ChairButton>
+        <g transform="translate(276 134)">
+          <path d="M-9,-3 h18 q-1,9 -6,9 h-6 q-5,0 -6,-9 Z" fill="#f6f0e2" stroke="#8d7a5c" strokeWidth={1.1} />
+          <ellipse cx={0} cy={-3} rx={9} ry={2.6} fill="#6d5a43" />
+          <path d="M4,-4 L14,-13 M7,-3 L17,-11" stroke="#a37b35" strokeWidth={1.4} strokeLinecap="round" />
+        </g>
+      </g>
     </g>
   );
 }
 
-/** 빈 방 아래쪽 벽과 회의실 안쪽 벽을 잇는 문. 기준점은 회의실 왼쪽 위 모서리다. */
+/** 유배지 아래쪽 벽과 회의실 안쪽 벽을 잇는 문. 기준점은 회의실 왼쪽 위 모서리다. */
 function BackDoor({ x }: { x: number }) {
   return (
     <g transform={`translate(${x} 0)`}>
-      {/* 빈 방 벽이 뚫린 자리 */}
+      {/* 유배지 벽이 뚫린 자리 */}
       <rect y={-13} width={36} height={22} fill="#c89a6e" />
       <rect x={-4} y={-15} width={5} height={26} rx={1.5} fill="#7c523a" />
       <rect x={35} y={-15} width={5} height={26} rx={1.5} fill="#7c523a" />
@@ -134,10 +188,10 @@ function BackDoor({ x }: { x: number }) {
       <rect x={-4} y={9} width={44} height={69} rx={1.5} fill="#7c523a" />
       <rect y={9} width={36} height={69} fill="#f3d6a6" />
       <path d="M0,78 L7,62 H29 L36,78 Z" fill="#c89a6e" />
-      <path d="M0,9 L8,15 V66 L0,78 Z M36,9 L28,15 V66 L36,78 Z" fill="#a5cdc6" stroke="#4f7f77" strokeWidth={1.2} />
+      <path d="M0,9 L8,15 V66 L0,78 Z M36,9 L28,15 V66 L36,78 Z" fill="#b98a55" stroke="#7b4f2e" strokeWidth={1.2} />
       <path d="M6,42 v5 M30,42 v5" stroke="#f0c768" strokeWidth={1.8} strokeLinecap="round" />
-      <rect x={-2} y={81} width={40} height={17} rx={3} fill={EMPTY_MAT.fill} />
-      <rect x={1} y={83.5} width={34} height={12} rx={2} fill="none" stroke={EMPTY_MAT.line} strokeWidth={1.1} strokeDasharray="4 2.5" />
+      <rect x={-2} y={81} width={40} height={17} rx={3} fill={EXILE_MAT.fill} />
+      <rect x={1} y={83.5} width={34} height={12} rx={2} fill="none" stroke={EXILE_MAT.line} strokeWidth={1.1} strokeDasharray="4 2.5" />
     </g>
   );
 }
@@ -206,13 +260,13 @@ export function LoungeChair({ x, y, color, side, children }: Point & { color: st
 
 /** 앉거나 서 있는 사람의 이름표. 이름 앞의 동그라미는 접속 상태 색이다. */
 export function NameTag({ x, y, name, presence_color }: Point & { name: string; presence_color: string }) {
-  const text_width = getTextWidth(name, 10);
-  const width = text_width + 23;
+  const text_width = getTextWidth(name, 12);
+  const width = text_width + 31;
   return (
     <g transform={`translate(${x} ${y})`} pointerEvents="none">
-      <rect x={-width / 2} y={-8} width={width} height={16} rx={8} fill="#fffaf0" stroke="#7c523a" strokeWidth={0.8} />
-      <circle cx={-width / 2 + 9} cy={0} r={3} fill={presence_color} />
-      <text x={5} y={3.6} textAnchor="middle" fontSize={10} fontWeight={700} fill="#3f2a18">
+      <rect x={-width / 2} y={-9.5} width={width} height={19} rx={9.5} fill="#fffaf0" stroke="#7c523a" strokeWidth={0.8} />
+      <circle cx={-width / 2 + 10} cy={0} r={3.4} fill={presence_color} />
+      <text x={6.5} y={4.3} textAnchor="middle" fontSize={12} fontWeight={700} fill="#3f2a18">
         {name}
       </text>
     </g>
@@ -223,7 +277,7 @@ export function NameTag({ x, y, name, presence_color }: Point & { name: string; 
 function MeetingChair({ seat, position }: { seat: MeetingSeat; position: Point & { side: SeatSide } }) {
   const { x, y, side } = position;
   // 아래쪽 자리는 이름표가 테이블을 가리지 않게 의자 밑에, 위쪽 자리는 팀 채팅 단추와 겹치지 않게 옆에 둔다.
-  const name_x = side === "top" ? x + 56 : x;
+  const name_x = side === "top" ? x + 72 : x;
   const name_y = { top: y - 40, left: y - 82, right: y - 82, bottom: y + 32 }[side];
 
   return (

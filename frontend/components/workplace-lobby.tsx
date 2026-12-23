@@ -77,6 +77,8 @@ function LobbySofa({
     pillow: PILLOW_COLORS[index],
     guest: guests.find((guest) => guest.location === location),
   }));
+  // 둘이 나란히 앉으면 이름표가 겹치지 않게 위아래로 어긋나게 둔다.
+  const tag_ys = seats.every(({ guest }) => guest) ? [3, 22] : [14, 14];
 
   return (
     <g transform={`translate(${sofa.x} ${SOFA_SEAT_Y})`}>
@@ -111,7 +113,7 @@ function LobbySofa({
         {[-1, 1].map((side) => (
           <rect key={side} x={side * 84 - 11} y={-24} width={22} height={46} rx={9} fill={sofa.dark} {...edge} />
         ))}
-        {seats.map(({ location, x, guest }) => guest && <GuestTag key={location} guest={guest} x={x} y={14} />)}
+        {seats.map(({ location, x, guest }, index) => guest && <GuestTag key={location} guest={guest} x={x} y={tag_ys[index]} />)}
       </g>
     </g>
   );
@@ -414,7 +416,8 @@ function PantryGuest({ guest, action, onRest }: { guest: LobbyGuest; action: Pan
             </g>
           )}
         </g>
-        <GuestTag guest={guest} x={0} y={-83} />
+        {/* 줄을 서면 옆 사람의 이름표는 발밑에 둔다. */}
+        <GuestTag guest={guest} x={0} y={guest.order % 2 === 1 ? -3 : -83} />
       </g>
     </g>
   );

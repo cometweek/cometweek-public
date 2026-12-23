@@ -20,6 +20,8 @@ type AppState = {
   loginError: string | null;
   /** 임시 비밀번호로 로그인해서 새 비밀번호를 정해야 하는 사람. 저장하지 않고 메모리에만 둔다. */
   pendingCredentials: Credentials | null;
+  /** 아직 관리자 계정에 연결되지 않은 구글 증명서. 저장하지 않고 메모리에만 둔다. */
+  pendingGoogleCredential: string | null;
   menuOpen: boolean;
   mailModalOpen: boolean;
   darkMode: boolean;
@@ -27,6 +29,10 @@ type AppState = {
   dateValue: string;
   login: (credentials: Credentials) => Promise<boolean>;
   loginAdmin: (credentials: Credentials) => Promise<boolean>;
+  /** 구글이 준 증명서를 백엔드에 보내 관리자인지 확인받는다. */
+  loginAdminWithGoogle: (credential: string) => Promise<boolean>;
+  /** 처음 한 번, 관리자 비밀번호로 구글 계정을 연결하고 로그인한다. */
+  linkAdminGoogle: (password: string) => Promise<boolean>;
   /** 새 비밀번호를 정하고 로그인을 마친다. */
   changePassword: (newPassword: string) => Promise<boolean>;
   logout: () => void;
@@ -42,8 +48,8 @@ type AppState = {
 
 /** Send credentials to a FastAPI login endpoint and store the approved session. */
 async function requestLogin(
-  path: "/login" | "/admin/login" | "/login/password",
-  body: Credentials | { email: string; current_password: string; new_password: string },
+  path: "/login" | "/admin/login" | "/admin/login/google" | "/login/password",
+  body: Credentials | { credential: string; password?: string } | { email: string; current_password: string; new_password: string },
   isAdmin: boolean,
   set: (partial: Partial<AppState>) => void
 ): Promise<boolean> {
@@ -56,8 +62,12 @@ async function requestLogin(
     });
 
     const data: LoginResponse = await response.json().catch(() => ({}));
-    if (response.ok && data.must_change_password && "password" in body) {
+    if (response.ok && data.must_change_password && "email" in body && "password" in body) {
       set({ pendingCredentials: body });
+      return false;
+    }
+    if (response.status === 409 && "credential" in body) {
+      set({ pendingGoogleCredential: body.credential });
       return false;
     }
     if (!response.ok || !data.ok || !data.access_token) {
@@ -72,6 +82,7 @@ async function requestLogin(
       isAdmin,
       accessToken: data.access_token,
       pendingCredentials: null,
+      pendingGoogleCredential: null,
       authHydrated: true,
       loginError: null,
     });
@@ -117,6 +128,7 @@ export const useAppStore = create<AppState>()(
       loggingIn: false,
       loginError: null,
       pendingCredentials: null,
+      pendingGoogleCredential: null,
       menuOpen: false,
       mailModalOpen: false,
       darkMode: true,
@@ -125,6 +137,12 @@ export const useAppStore = create<AppState>()(
 
       login: (credentials) => requestLogin("/login", credentials, false, set),
       loginAdmin: (credentials) => requestLogin("/admin/login", credentials, true, set),
+      loginAdminWithGoogle: (credential) => requestLogin("/admin/login/google", { credential }, true, set),
+      linkAdminGoogle: async (password) => {
+        const credential = get().pendingGoogleCredential;
+        if (!credential) return false;
+        return requestLogin("/admin/login/google", { credential, password }, true, set);
+      },
 
       changePassword: async (newPassword) => {
         const pending = get().pendingCredentials;
@@ -134,7 +152,14 @@ export const useAppStore = create<AppState>()(
       },
 
       logout: () =>
-        set({ loggedIn: false, isAdmin: false, accessToken: null, loginError: null, pendingCredentials: null }),
+        set({
+          loggedIn: false,
+          isAdmin: false,
+          accessToken: null,
+          loginError: null,
+          pendingCredentials: null,
+          pendingGoogleCredential: null,
+        }),
       logoutAllWindows: () => {
         const accountId = getAccountId(get().accessToken);
         if (accountId) {
@@ -144,7 +169,7 @@ export const useAppStore = create<AppState>()(
         }
         get().logout();
       },
-      clearLoginError: () => set({ loginError: null }),
+      clearLoginError: () => set({ loginError: null, pendingGoogleCredential: null }),
       toggleMenu: () => set((state) => ({ menuOpen: !state.menuOpen })),
       setMailModalOpen: (open) => set({ mailModalOpen: open }),
       toggleDarkMode: () => set((state) => ({ darkMode: !state.darkMode })),

@@ -5,18 +5,18 @@ export type CharacterKey = "dog" | "hamster" | "koala" | "duck";
 const EYE = "#4a2c1c";
 const BLUSH = "#f79a8e";
 
-type FaceProps = { happy: boolean };
+type FaceProps = { happy: boolean; asleep?: boolean };
 
-/** 눈·볼터치. 네 캐릭터가 같은 얼굴 비율을 쓴다. 기분이 좋으면 눈웃음을 짓는다. */
-function EyesAndCheeks({ happy, eyeY, eyeX = 21, cheekX = 33 }: FaceProps & { eyeY: number; eyeX?: number; cheekX?: number }) {
+/** 눈·볼터치. 네 캐릭터가 같은 얼굴 비율을 쓴다. 기분이 좋으면 눈웃음을 짓고, 자면 눈을 감는다. */
+function EyesAndCheeks({ happy, asleep = false, eyeY, eyeX = 21, cheekX = 33 }: FaceProps & { eyeY: number; eyeX?: number; cheekX?: number }) {
   return (
     <>
       {[-1, 1].map((side) => (
         <g key={side}>
           <ellipse cx={side * cheekX} cy={eyeY + 13} rx={8.5} ry={6.5} fill={BLUSH} opacity={happy ? 0.9 : 0.6} />
-          {happy ? (
+          {happy || asleep ? (
             <path
-              d={`M${side * eyeX - 7},${eyeY + 3} Q${side * eyeX},${eyeY - 9} ${side * eyeX + 7},${eyeY + 3}`}
+              d={`M${side * eyeX - 7},${eyeY + (happy ? 3 : 0)} Q${side * eyeX},${eyeY + (happy ? -9 : 8)} ${side * eyeX + 7},${eyeY + (happy ? 3 : 0)}`}
               fill="none"
               stroke={EYE}
               strokeWidth={3.4}
@@ -44,7 +44,7 @@ function HappyMouth({ y }: { y: number }) {
   );
 }
 
-function Dog({ happy }: FaceProps) {
+function Dog({ happy, asleep }: FaceProps) {
   const line = { stroke: "#8f5a30", strokeWidth: 2.2, strokeLinejoin: "round" as const };
   return (
     <>
@@ -63,7 +63,7 @@ function Dog({ happy }: FaceProps) {
           {...line}
         />
       ))}
-      <EyesAndCheeks happy={happy} eyeY={-105} />
+      <EyesAndCheeks happy={happy} asleep={asleep} eyeY={-105} />
       <path d="M-7,-98 Q0,-103 7,-98 Q6,-91 0,-90 Q-6,-91 -7,-98 Z" fill={EYE} />
       {happy ? (
         <HappyMouth y={-86} />
@@ -75,7 +75,7 @@ function Dog({ happy }: FaceProps) {
   );
 }
 
-function Hamster({ happy }: FaceProps) {
+function Hamster({ happy, asleep }: FaceProps) {
   const line = { stroke: "#9b6331", strokeWidth: 2.2, strokeLinejoin: "round" as const };
   return (
     <>
@@ -91,7 +91,7 @@ function Hamster({ happy }: FaceProps) {
       <path d="M0,-113 C16,-116 34,-116 46,-112 C60,-100 54,-68 0,-68 C-54,-68 -60,-100 -46,-112 C-34,-116 -16,-116 0,-113 Z" fill="#fff4e0" />
       <path d="M-9,-148 Q0,-151 9,-148 Q8,-131 0,-126 Q-8,-131 -9,-148 Z" fill="#c98a48" />
       <path d="M0,-149 C28,-149 40,-134 43,-116 C62,-104 58,-68 0,-68 C-58,-68 -62,-104 -43,-116 C-40,-134 -28,-149 0,-149 Z" fill="none" {...line} />
-      <EyesAndCheeks happy={happy} eyeY={-108} eyeX={19} cheekX={35} />
+      <EyesAndCheeks happy={happy} asleep={asleep} eyeY={-108} eyeX={19} cheekX={35} />
       <path d="M-4,-102 Q0,-104 4,-102 L0,-98 Z" fill="#ee8078" />
       {happy ? (
         <HappyMouth y={-94} />
@@ -108,7 +108,7 @@ function Hamster({ happy }: FaceProps) {
   );
 }
 
-function Koala({ happy }: FaceProps) {
+function Koala({ happy, asleep }: FaceProps) {
   const line = { stroke: "#5d636d", strokeWidth: 2.2, strokeLinejoin: "round" as const };
   return (
     <>
@@ -126,7 +126,7 @@ function Koala({ happy }: FaceProps) {
       <path d="M-24,-50 Q0,-70 24,-50 Q22,-36 0,-36 Q-22,-36 -24,-50 Z" fill="#e4e6ea" />
       <path d="M0,-152 C32,-152 49,-134 49,-108 C49,-80 28,-64 0,-64 C-28,-64 -49,-80 -49,-108 C-49,-134 -32,-152 0,-152 Z" fill="#b3b7bf" {...line} />
       <ellipse cx={0} cy={-79} rx={15} ry={11.5} fill="#eceef1" />
-      <EyesAndCheeks happy={happy} eyeY={-103} eyeX={23} />
+      <EyesAndCheeks happy={happy} asleep={asleep} eyeY={-103} eyeX={23} />
       <path d="M0,-112 C8,-112 10,-102 9,-94 C8,-87 4,-85 0,-85 C-4,-85 -8,-87 -9,-94 C-10,-102 -8,-112 0,-112 Z" fill="#3d424b" />
       <ellipse cx={-3} cy={-105} rx={2.4} ry={3.6} fill="#7d838d" />
       {happy ? (
@@ -138,7 +138,7 @@ function Koala({ happy }: FaceProps) {
   );
 }
 
-function Duck({ happy }: FaceProps) {
+function Duck({ happy, asleep }: FaceProps) {
   const line = { stroke: "#b5822b", strokeWidth: 2.2, strokeLinejoin: "round" as const };
   return (
     <>
@@ -152,7 +152,7 @@ function Duck({ happy }: FaceProps) {
       <path d="M-12,-150 C-16,-160 -8,-162 -4,-155 C-6,-168 6,-168 4,-156 C10,-164 16,-156 10,-149 Z" fill="#fbdf74" {...line} />
       <path d="M0,-153 C34,-153 50,-132 50,-106 C50,-80 30,-64 0,-64 C-30,-64 -50,-80 -50,-106 C-50,-132 -34,-153 0,-153 Z" fill="#fde07a" {...line} />
       <ellipse cx={-16} cy={-138} rx={13} ry={6} fill="#fff1b0" opacity={0.8} transform="rotate(-20 -16 -138)" />
-      <EyesAndCheeks happy={happy} eyeY={-106} />
+      <EyesAndCheeks happy={happy} asleep={asleep} eyeY={-106} />
       {happy && <path d="M-13,-85 Q0,-88 13,-85 Q10,-70 0,-70 Q-10,-70 -13,-85 Z" fill="#c9562b" {...line} />}
       <path d="M0,-102 C9,-103 11,-97 20,-92 C22,-84 10,-81 0,-81 C-10,-81 -22,-84 -20,-92 C-11,-97 -9,-103 0,-102 Z" fill="#f49a35" {...line} />
       <path d="M-18,-90 Q-8,-93 0,-90 Q8,-93 18,-90" fill="none" stroke="#b5651d" strokeWidth={1.8} strokeLinecap="round" />
@@ -238,6 +238,39 @@ export function CharacterFigure({
   );
 }
 
+/** 머리를 위로, 발을 앞으로 뻗고 똑바로 누워 자는 캐릭터. 기준점은 발끝이고, 바닥에 누운 만큼 납작하게 그린다. */
+export function LyingFigure({ character, act }: { character: CharacterKey; act?: CharacterAct }) {
+  const Character = CHARACTERS[character];
+  const arm = ARM_COLORS[character];
+  return (
+    <g transform="scale(0.68 0.49)">
+      <rect x={-48} y={-140} width={110} height={142} rx={34} fill="#3a2417" opacity={0.22} />
+      <rect x={-72} y={-218} width={144} height={92} rx={24} fill="#fffaf0" stroke="#b9a58a" strokeWidth={2.4} />
+      <g transform="translate(0 -62)">
+        {[-20, 20].map((x) => (
+          <g key={x}>
+            <path d={`M${x},-14 V46`} stroke={arm.line} strokeWidth={28} strokeLinecap="round" />
+            <path d={`M${x},-14 V46`} stroke={arm.fill} strokeWidth={23.6} strokeLinecap="round" />
+            {/* 이쪽을 향한 발바닥 */}
+            <ellipse cx={x * 1.1} cy={44} rx={16} ry={20} fill={FEET_COLORS[character]} stroke="#5b3f2c" strokeWidth={2.4} />
+            <ellipse cx={x * 1.1} cy={50} rx={7.5} ry={8} fill="#5b3f2c" opacity={0.28} />
+            {[-8, 0, 8].map((toe) => (
+              <circle key={toe} cx={x * 1.1 + toe} cy={toe === 0 ? 32 : 35} r={3} fill="#5b3f2c" opacity={0.28} />
+            ))}
+          </g>
+        ))}
+        {[-1, 1].map((side) => (
+          <g key={side} transform={`scale(${side} 1)`} strokeLinecap="round" fill="none">
+            <path d="M42,-50 Q56,-32 56,-8" stroke={arm.line} strokeWidth={20} />
+            <path d="M42,-50 Q56,-32 56,-8" stroke={arm.fill} strokeWidth={15.6} />
+          </g>
+        ))}
+        <Character happy={act?.interaction === "talk"} asleep />
+      </g>
+    </g>
+  );
+}
+
 /** 의자를 그대로 단추로 만든다. onSelect가 없으면(남의 의자) 그림만 그린다. */
 export function ChairButton({ label, onSelect, children }: { label: string; onSelect?: () => void; children: ReactNode }) {
   if (!onSelect) return <g>{children}</g>;
@@ -294,10 +327,10 @@ export function OfficeDesk({
 }) {
   // 긴 이름은 글자를 줄이고 명패를 넓혀서 다 보여준다.
   const name = nameplate?.agent_name ?? "";
-  const name_size = name.length <= 3 ? 22 : name.length <= 5 ? 19 : 16;
+  const name_size = name.length <= 3 ? 29 : name.length <= 5 ? 26 : 22.5;
   const name_width = getTextWidth(name, name_size);
-  const plate_width = Math.max(130, name_width + 74);
-  const role_x = plate_width / 2 - 52;
+  const plate_width = Math.max(156, name_width + 86);
+  const role_x = plate_width / 2 - 64;
   return (
     <g>
       <ellipse cx={0} cy={74} rx={134} ry={13} fill="#3a2417" opacity={0.28} />
@@ -341,19 +374,19 @@ export function OfficeDesk({
       {/* 명패: 이름과 역할 */}
       {nameplate && (
         <>
-          <rect x={-plate_width / 2} y={24} width={plate_width} height={40} rx={5} fill="#fff7e6" stroke="#8d5c2f" strokeWidth={1.8} />
+          <rect x={-plate_width / 2} y={18} width={plate_width} height={51} rx={6} fill="#fff7e6" stroke="#8d5c2f" strokeWidth={1.8} />
           <ChairButton label={`내 에이전트 이름 바꾸기 (지금 ${name})`} onSelect={onSelectName}>
-            <rect x={-plate_width / 2 + 4} y={28} width={plate_width - 62} height={32} rx={5} fill="transparent" className={onSelectName && "hover:fill-[#f1e2c6]"} />
-            <text x={(role_x - plate_width / 2) / 2} y={44 + name_size * 0.36} textAnchor="middle" fontSize={name_size} fontWeight={700} fill="#3f2a18">
+            <rect x={-plate_width / 2 + 4} y={22} width={plate_width - 74} height={43} rx={5} fill="transparent" className={onSelectName && "hover:fill-[#f1e2c6]"} />
+            <text x={(role_x - plate_width / 2) / 2} y={43.5 + name_size * 0.36} textAnchor="middle" fontSize={name_size} fontWeight={700} fill="#3f2a18">
               {name}
             </text>
           </ChairButton>
           <ChairButton label={`내 역할 바꾸기 (지금 ${nameplate.role})`} onSelect={onSelectRole}>
-            <rect x={role_x} y={32} width={46} height={24} rx={12} fill="#304137" />
-            <text x={role_x + (onSelectRole ? 19 : 23)} y={49} textAnchor="middle" fontSize={onSelectRole ? 14 : 16} fontWeight={700} fill="#fff4d6">
+            <rect x={role_x} y={28} width={58} height={31} rx={15.5} fill="#304137" />
+            <text x={role_x + (onSelectRole ? 24 : 29)} y={50} textAnchor="middle" fontSize={onSelectRole ? 18 : 20} fontWeight={700} fill="#fff4d6">
               {nameplate.role}
             </text>
-            {onSelectRole && <path d={`M${role_x + 35.5},42 h6 l-3,4.5 Z`} fill="#fff4d6" />}
+            {onSelectRole && <path d={`M${role_x + 44.5},41 h8 l-4,6 Z`} fill="#fff4d6" />}
           </ChairButton>
         </>
       )}

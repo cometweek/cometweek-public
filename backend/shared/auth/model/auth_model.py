@@ -6,6 +6,15 @@ class AdminLoginRequest(BaseModel):
     password: str
 
 
+class GoogleLoginRequest(BaseModel):
+    credential: str = Field(min_length=1, max_length=4096)  # 구글이 발급한 ID 토큰
+    password: str | None = Field(default=None, min_length=1, max_length=72)  # 처음 한 번 계정을 연결할 때만 쓴다.
+
+
+class GoogleLoginConfig(BaseModel):
+    client_id: str | None  # 공개해도 되는 값. 등록 전이면 없다.
+
+
 class AdminUser(BaseModel):
     id: str
     email: str

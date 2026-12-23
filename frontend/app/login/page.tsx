@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { ArrowLeft } from "lucide-react";
+import { GoogleAdminLogin } from "@/components/google-admin-login";
 import { LoginForm } from "@/components/login-form";
 import { PasswordChangeForm } from "@/components/password-change-form";
 import { Button } from "@/components/ui/button";
@@ -22,11 +23,6 @@ export default function LoginPage() {
     if (ok) {
       router.push("/");
     }
-  }
-
-  function handleGoogleLogin() {
-    clearLoginError();
-    router.push("/login/admin");
   }
 
   if (mustChangePassword) {
@@ -54,7 +50,9 @@ export default function LoginPage() {
           onLogin={handleLogin}
           error={loginError}
           submitting={loggingIn}
-          onGoogleLogin={handleGoogleLogin}
+          title="팀원 · 방문자 로그인"
+          description="등록된 이메일과 비밀번호를 입력하세요."
+          footer={<GoogleAdminLogin />}
         />
       </div>
     </main>

@@ -4,7 +4,7 @@ from pydantic import BaseModel
 
 AnimalKey = Literal["squirrel", "bear", "rabbit", "cat", "fox", "penguin", "owl"]
 StatusKey = Literal["working", "meeting", "reviewing", "break"]
-RoleIconKey = Literal["mail", "saju"]
+RoleIconKey = Literal["mail", "saju", "dev"]
 
 
 class AgentWorkspace(BaseModel):

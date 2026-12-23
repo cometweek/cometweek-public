@@ -6,6 +6,8 @@ from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from ..model.auth_model import (
     AdminLoginRequest,
     AdminLoginResponse,
+    GoogleLoginConfig,
+    GoogleLoginRequest,
     PasswordChangeRequest,
     PasswordChangeResponse,
     SignedInUser,
@@ -14,9 +16,10 @@ from ..repository.auth_repository import (
     AuthConfigError,
     AuthRejectedError,
     AuthUnavailableError,
+    GoogleNotLinkedError,
     PasswordNotAcceptedError,
 )
-from ..service.auth_service import AuthService, NotAdminError
+from ..service.auth_service import AuthService, GoogleLoginRequiredError, NotAdminError
 
 router = APIRouter()
 bearer_scheme = HTTPBearer(auto_error=False)
@@ -36,6 +39,29 @@ def login_admin(data: AdminLoginRequest) -> AdminLoginResponse:
         raise HTTPException(
             status_code=401, detail="관리자 계정이 아니거나 비밀번호가 올바르지 않습니다."
         ) from error
+    except GoogleLoginRequiredError as error:
+        raise HTTPException(status_code=403, detail=str(error)) from error
+
+
+@router.get("/admin/login/google")
+def get_google_login_config() -> GoogleLoginConfig:
+    return AuthService().get_google_config()
+
+
+@router.post("/admin/login/google")
+def login_admin_with_google(data: GoogleLoginRequest) -> AdminLoginResponse:
+    try:
+        return AuthService().login_admin_with_google(data.credential, data.password)
+    except AuthConfigError as error:
+        raise HTTPException(status_code=500, detail=str(error)) from error
+    except AuthUnavailableError as error:
+        raise HTTPException(status_code=502, detail=str(error)) from error
+    except NotAdminError as error:
+        raise HTTPException(status_code=403, detail="관리자로 등록된 구글 계정이 아닙니다.") from error
+    except GoogleNotLinkedError as error:
+        raise HTTPException(status_code=409, detail=str(error)) from error
+    except AuthRejectedError as error:
+        raise HTTPException(status_code=401, detail=str(error)) from error
 
 
 @router.post("/login/password")
@@ -68,7 +94,7 @@ def require_admin(
         raise HTTPException(
             status_code=401, detail="로그인이 만료되었습니다. 다시 로그인해 주세요."
         ) from error
-    except NotAdminError as error:
+    except (NotAdminError, GoogleLoginRequiredError) as error:
         raise HTTPException(status_code=403, detail=str(error)) from error
     return credentials.credentials
 
