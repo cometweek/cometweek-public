@@ -9,16 +9,17 @@ const SAJU_TAGS = ["라이프", "운세 분석"];
 export function SajuManager() {
   return (
     <section className="flex flex-col gap-6">
-      <header className="flex flex-wrap items-center gap-4 pt-8">
+      {/* 곰이 아래 카드 위에 서고 제목이 그 앞에 겹친다. 크기와 겹침을 글자 크기(em)에 맞춘다. */}
+      <header className="-mb-6 flex items-end text-6xl md:text-7xl">
         <Image
-          src="/assets/saju-icon.png"
-          alt=""
-          width={72}
-          height={72}
+          src="/assets/bear-saju.png"
+          alt="사주 카드를 든 곰"
+          width={208}
+          height={189}
           priority
-          className="size-16 shrink-0 object-contain md:size-18 dark:brightness-0 dark:invert"
+          className="-ml-[0.5em] h-auto w-[2.26em] shrink-0"
         />
-        <h1 className="text-6xl leading-none font-bold tracking-tight md:text-7xl">사주 관리</h1>
+        <h1 className="relative mb-[0.27em] -ml-[0.5em] leading-none font-bold tracking-tight whitespace-nowrap">사주 관리</h1>
       </header>
 
       <div className="flex flex-col gap-4 rounded-xl border border-border bg-card p-5 text-card-foreground">
