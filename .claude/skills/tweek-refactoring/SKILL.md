@@ -14,7 +14,7 @@ disable-model-invocation: true
   - `adapter/inbound/`: `agent`, `api/v1/presenter`, `api/v1/router`, `api/v1/schema`, `api/v1/view_model`
   - `adapter/outbound/`: `mapper`, `orm`, `repositories`
   - `domain/`: `constants`, `entities`, `strategies`, `vos`
-  - `use_cases/`: `dtos`, `interactors`, `ports/input`, `ports/output`, `services`
+  - `use_cases/`: `dtos`, `interactors`, `ports/input`, `ports/output` (`services`는 만들지 않는다)
 - `data/`와 `tests/`는 **필요할 때만** 만든다. 데이터셋이 없으면 `data/`를, 테스트할 것이 없으면 `tests/`를 만들지 않는다. 나중을 위해 빈 폴더로 미리 만들지도 않는다.
   - `tests/`: 옮길 테스트 파일이 계획에 있을 때만 생긴다. 내용 있는 파일이 없는 기존 `tests/`는 옛 폴더로 보고 삭제한다.
   - `data/`: 이 스킬은 만들지 않는다. 데이터셋이 든 기존 `data/`는 옮기지 않고 그대로 두며, 데이터셋이 없는 빈 `data/`는 삭제한다.
@@ -56,7 +56,7 @@ disable-model-invocation: true
 | 계층 간 입출력 DTO | `use_cases/dtos/` | `{name}_input_dto.py` / `{name}_output_dto.py` |
 | 유스케이스 인터페이스(ABC) | `use_cases/ports/input/` | `{name}_use_case.py` |
 | 저장소 인터페이스(ABC) | `use_cases/ports/output/` | `{name}_repository_port.py` |
-| 비즈니스 로직 서비스 | `use_cases/services/` | `{name}_service.py` |
+| 비즈니스 로직 서비스 | `use_cases/interactors/` | `{name}_interactor.py` |
 | 유스케이스 구현 | `use_cases/interactors/` | `{name}_interactor.py` |
 | 테스트 | `tests/` | `test_{name}.py` |
 | `__init__.py`, 데이터(csv·json·xlsx), `.env`, `requirements.txt`, 하위 앱 `main.py`, 문서 | 옮기지 않음 | — |

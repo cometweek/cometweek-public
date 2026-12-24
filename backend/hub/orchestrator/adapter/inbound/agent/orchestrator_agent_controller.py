@@ -1,7 +1,9 @@
 try:
-    from spokes.launcher.office.model.office_response import AgentMember
+    from spokes.launcher.office.adapter.inbound.api.v1.schema.office_schema import AgentMember
 except ImportError:
-    from backend.spokes.launcher.office.model.office_response import AgentMember
+    from backend.spokes.launcher.office.adapter.inbound.api.v1.schema.office_schema import (
+        AgentMember,
+    )
 
 from ....use_cases.interactors.orchestrator_interactor import OrchestratorInteractor
 from ....use_cases.ports.input.orchestrator_use_case import OrchestratorUseCase

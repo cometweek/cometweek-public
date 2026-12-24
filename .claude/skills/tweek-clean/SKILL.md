@@ -22,6 +22,7 @@ python .claude/skills/tweek-clean/scripts/scaffold.py --target "$ARGUMENTS"
 - `backend/`부터 모든 하위 폴더에 빈 `__init__.py`를 만든다.
 - 새 모듈에는 파일명의 파스칼 표기 클래스와 기본 `__init__`을 넣는다. 예: `abc_input_dto.py` → `class AbcInputDto:`
 - `*_controller.py`는 `.claude/rules/naming_convention.md`에 따라 빈 파일로 둔다.
+- `use_cases/` 아래에 `services/` 폴더와 `*_service.py`를 만들지 않는다.
 - 내용이 있는 파일은 수정하지 않는다. 빈 `.py` 파일에는 같은 골격을 채운다.
 - 클래스 골격 외의 추가 코딩은 사용자가 승인할 때만 한다.
 
@@ -48,10 +49,9 @@ python .claude/skills/tweek-clean/scripts/scaffold.py --target "$ARGUMENTS"
 ├── use_cases/
 │   ├── dtos/                 {f}_input_dto.py, {f}_output_dto.py
 │   ├── interactors/          {f}_interactor.py
-│   ├── ports/
-│   │   ├── input/            {f}_use_case.py
-│   │   └── output/           {f}_repository_port.py
-│   └── services/             {f}_service.py
+│   └── ports/
+│       ├── input/            {f}_use_case.py
+│       └── output/           {f}_repository_port.py
 ├── data/                     데이터셋이 있을 때만 (--with-data)
 └── tests/                    테스트할 것이 있을 때만 (--with-tests)
 ```

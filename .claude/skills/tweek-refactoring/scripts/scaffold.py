@@ -47,7 +47,6 @@ LAYOUT_DIRS = (
     "use_cases/interactors",
     "use_cases/ports/input",
     "use_cases/ports/output",
-    "use_cases/services",
 )
 TESTS_DIR = "tests"
 

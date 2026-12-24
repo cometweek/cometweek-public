@@ -33,7 +33,6 @@ LAYOUT: dict[str, tuple[str, ...]] = {
     "use_cases/interactors": ("{f}_interactor",),
     "use_cases/ports/input": ("{f}_use_case",),
     "use_cases/ports/output": ("{f}_repository_port",),
-    "use_cases/services": ("{f}_service",),
 }
 
 SKIPPED_DIRS = {".git", ".venv", "venv", "__pycache__", "node_modules"}

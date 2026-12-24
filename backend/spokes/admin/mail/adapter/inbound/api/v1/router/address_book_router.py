@@ -2,7 +2,7 @@ from typing import Annotated
 
 from fastapi import APIRouter, Depends, HTTPException
 
-from ......use_cases.services.address_book_service import AddressBookService
+from ......use_cases.interactors.address_book_interactor import AddressBookService
 from .....outbound.repositories.supabase_address_book_repository import (
     AddressBookConfigError,
     AddressBookFetchError,
@@ -10,9 +10,9 @@ from .....outbound.repositories.supabase_address_book_repository import (
 from ..schema.address_book_schema import AddressBookEntry
 
 try:
-    from shared.auth.controller.auth_controller import require_admin
+    from shared.auth.adapter.inbound.api.v1.router.auth_router import require_admin
 except ImportError:
-    from backend.shared.auth.controller.auth_controller import require_admin
+    from backend.shared.auth.adapter.inbound.api.v1.router.auth_router import require_admin
 
 router = APIRouter()
 

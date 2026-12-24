@@ -4,9 +4,11 @@ from fastapi import APIRouter, Body
 from pydantic import StringConstraints
 
 try:
-    from spokes.launcher.office.model.office_response import AgentMember
+    from spokes.launcher.office.adapter.inbound.api.v1.schema.office_schema import AgentMember
 except ImportError:
-    from backend.spokes.launcher.office.model.office_response import AgentMember
+    from backend.spokes.launcher.office.adapter.inbound.api.v1.schema.office_schema import (
+        AgentMember,
+    )
 
 from ..agent.orchestrator_agent_controller import find_agents_for_message
 

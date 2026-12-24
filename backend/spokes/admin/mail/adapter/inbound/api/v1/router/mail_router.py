@@ -3,7 +3,7 @@ import re
 from fastapi import APIRouter, File, Form, HTTPException, UploadFile
 
 from ..schema.mail_response_schema import MailResponse
-from ......use_cases.services.mail_service import MailConfigError, MailSendError, MailService
+from ......use_cases.interactors.mail_interactor import MailConfigError, MailSendError, MailService
 
 router = APIRouter()
 

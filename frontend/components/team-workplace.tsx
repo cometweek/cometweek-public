@@ -12,6 +12,7 @@ import {
   type CharacterAct,
   type CharacterKey,
 } from "@/components/workplace-characters";
+import { WorkplaceChat } from "@/components/workplace-chat";
 import {
   Building,
   EXILE_LYING_Y,
@@ -513,6 +514,7 @@ function WorkplaceScene({
   onChangeRole,
   onEmote,
   onInteract,
+  onOpenChat,
 }: {
   members: WorkplaceMember[];
   my_member_id: string;
@@ -521,6 +523,7 @@ function WorkplaceScene({
   onChangeRole: (role: RoleKey) => void;
   onEmote: (emote: EmoteKey) => void;
   onInteract: (interaction: InteractionKey, targetMemberId: string) => void;
+  onOpenChat: () => void;
 }) {
   // 화면에서 캐릭터가 실제로 도착해 있는 곳. 서버의 자리와 다르면 걸어가는 중이다.
   const [arrived, setArrived] = useState<Record<string, Place>>(() =>
@@ -699,7 +702,7 @@ function WorkplaceScene({
         mat_open={lyingIds.length > 0}
         onSelectMat={goToExile}
       />
-      <MeetingRoom {...MEETING} seats={seats} />
+      <MeetingRoom {...MEETING} seats={seats} onOpenChat={me && isAt(me, "meeting") ? onOpenChat : undefined} />
       {members.map((member) => (
         <MemberRoom
           key={member.member_id}
@@ -798,6 +801,7 @@ export function TeamWorkplace() {
   const { data, error, moveTo, changeRole, changeName, showEmote, interact } = useWorkplace();
   const [editingName, setEditingName] = useState(false);
   const closeNameEditor = useCallback(() => setEditingName(false), []);
+  const [chatOpen, setChatOpen] = useState(false);
 
   // 한 번 불러온 뒤의 일시적인 끊김은 화면을 유지하고 아래쪽에 알린다.
   if (error && (!data || error.forbidden)) {
@@ -851,11 +855,15 @@ export function TeamWorkplace() {
           <WorkplaceScene
             members={members}
             my_member_id={data.my_member_id}
-            onMove={moveTo}
+            onMove={(place) => {
+              setChatOpen(false);
+              moveTo(place);
+            }}
             onEditName={() => setEditingName(true)}
             onChangeRole={changeRole}
             onEmote={showEmote}
             onInteract={interact}
+            onOpenChat={() => setChatOpen(true)}
           />
           {me && editingName && (
             <NameEditor room={me.room} name={me.agent_name} onSave={changeName} onClose={closeNameEditor} />
@@ -879,6 +887,8 @@ export function TeamWorkplace() {
           </ul>
         </footer>
 
+        {/* 채팅은 회의실에 앉아 있는 동안에만 쓴다. */}
+        {chatOpen && me?.location === "meeting" && <WorkplaceChat onClose={() => setChatOpen(false)} />}
       </div>
     </section>
   );

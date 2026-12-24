@@ -1,9 +1,11 @@
 try:
-    from spokes.launcher.office.model.office_response import AgentMember
-    from spokes.launcher.office.service.office_service import OfficeService
+    from spokes.launcher.office.adapter.inbound.api.v1.schema.office_schema import AgentMember
+    from spokes.launcher.office.use_cases.interactors.office_interactor import OfficeService
 except ImportError:
-    from backend.spokes.launcher.office.model.office_response import AgentMember
-    from backend.spokes.launcher.office.service.office_service import OfficeService
+    from backend.spokes.launcher.office.adapter.inbound.api.v1.schema.office_schema import (
+        AgentMember,
+    )
+    from backend.spokes.launcher.office.use_cases.interactors.office_interactor import OfficeService
 
 from ..ports.input.orchestrator_use_case import OrchestratorUseCase
 

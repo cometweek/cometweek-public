@@ -16,9 +16,13 @@ except ImportError:
     from backend.spokes.workspace.titanic.adapter.inbound.api.v1.router.titanic_router import router as titanic_router
 
 try:
-    from spokes.launcher.feature.controller.feature_controller import router as feature_router
+    from spokes.launcher.feature.adapter.inbound.api.v1.router.feature_router import (
+        router as feature_router,
+    )
 except ImportError:
-    from backend.spokes.launcher.feature.controller.feature_controller import router as feature_router
+    from backend.spokes.launcher.feature.adapter.inbound.api.v1.router.feature_router import (
+        router as feature_router,
+    )
 
 try:
     from spokes.workspace.seoul.adapter.controller.map_controller import router as map_router
@@ -43,7 +47,7 @@ try:
     from spokes.admin.mail.adapter.inbound.api.v1.schema.mail_response_schema import (
         MailResponse,
     )
-    from spokes.admin.mail.use_cases.services.mail_service import (
+    from spokes.admin.mail.use_cases.interactors.mail_interactor import (
         MailConfigError,
         MailSendError,
         MailService,
@@ -52,14 +56,14 @@ except ImportError:
     from backend.spokes.admin.mail.adapter.inbound.api.v1.schema.mail_response_schema import (
         MailResponse,
     )
-    from backend.spokes.admin.mail.use_cases.services.mail_service import (
+    from backend.spokes.admin.mail.use_cases.interactors.mail_interactor import (
         MailConfigError,
         MailSendError,
         MailService,
     )
 
 try:
-    from shared.auth.controller.auth_controller import (
+    from shared.auth.adapter.inbound.api.v1.router.auth_router import (
         require_admin,
         router as auth_router,
     )
@@ -67,7 +71,7 @@ try:
         router as address_book_router,
     )
 except ImportError:
-    from backend.shared.auth.controller.auth_controller import (
+    from backend.shared.auth.adapter.inbound.api.v1.router.auth_router import (
         require_admin,
         router as auth_router,
     )
@@ -76,14 +80,22 @@ except ImportError:
     )
 
 try:
-    from spokes.launcher.office.controller.office_controller import router as office_router
+    from spokes.launcher.office.adapter.inbound.api.v1.router.office_router import (
+        router as office_router,
+    )
 except ImportError:
-    from backend.spokes.launcher.office.controller.office_controller import router as office_router
+    from backend.spokes.launcher.office.adapter.inbound.api.v1.router.office_router import (
+        router as office_router,
+    )
 
 try:
-    from spokes.launcher.workplace.controller.workplace_controller import router as workplace_router
+    from spokes.launcher.workplace.adapter.inbound.api.v1.router.workplace_router import (
+        router as workplace_router,
+    )
 except ImportError:
-    from backend.spokes.launcher.workplace.controller.workplace_controller import router as workplace_router
+    from backend.spokes.launcher.workplace.adapter.inbound.api.v1.router.workplace_router import (
+        router as workplace_router,
+    )
 
 try:
     from hub.orchestrator.adapter.inbound.api.orchestrator_router import router as orchestrator_router
