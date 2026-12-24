@@ -19,7 +19,7 @@ AGENTS = [
     ("agent_04", "나비", "cat", "메일 관리자", "break", 3, MAIL_WORKSPACE, "mail"),
     ("agent_02", "보리", "bear", "사주 관리자", "break", 1, SAJU_WORKSPACE, "saju"),
     ("agent_05", "여울", "fox", "개발자", "break", 4, GAME_DEV_WORKSPACE, "dev"),
-    ("agent_01", "도토리", "squirrel", "", "break", 0, None, None),
+    ("agent_01", "도토리", "squirrel", "오케스트레이터", "break", 0, None, None),
     ("agent_06", "펭", "penguin", "", "break", 5, None, None),
     ("agent_03", "토비", "rabbit", "", "break", 2, None, None),
     ("agent_07", "부엉", "owl", "", "break", 6, None, None),

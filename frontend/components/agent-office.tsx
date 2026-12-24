@@ -5,6 +5,7 @@ import type { KeyboardEvent } from "react";
 import Link from "next/link";
 import { Armchair } from "lucide-react";
 import { OfficeAnimal, type AnimalKey } from "@/components/office-characters";
+import { OrchestratorPanel } from "@/components/orchestrator-panel";
 import { buttonVariants } from "@/components/ui/button";
 import { buildApiUrl } from "@/lib/api";
 import { useAppStore } from "@/store/app-store";
@@ -13,7 +14,7 @@ import { cn } from "@/lib/utils";
 type StatusKey = "working" | "meeting" | "reviewing" | "break";
 type RoleIconKey = "mail" | "saju" | "dev";
 
-type AgentMember = {
+export type AgentMember = {
   agent_id: string;
   name: string;
   animal: AnimalKey;
@@ -69,6 +70,8 @@ const SNOW = [
 ];
 
 const EMPTY_ROLE = "역할 미정";
+// 요청을 받아 담당자를 찾아 주는 도토리.
+const ORCHESTRATOR_ID = "agent_01";
 
 const LIGHT_COLORS = ["#fca5a5", "#fde68a", "#86efac", "#93c5fd", "#f9a8d4"];
 
@@ -448,6 +451,7 @@ export function AgentOffice() {
                   {selected.workspace.label}
                 </Link>
               )}
+              {selected.agent_id === ORCHESTRATOR_ID && <OrchestratorPanel />}
             </div>
           </aside>
         )}

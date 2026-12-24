@@ -85,6 +85,11 @@ try:
 except ImportError:
     from backend.spokes.launcher.workplace.controller.workplace_controller import router as workplace_router
 
+try:
+    from hub.orchestrator.adapter.inbound.api.orchestrator_router import router as orchestrator_router
+except ImportError:
+    from backend.hub.orchestrator.adapter.inbound.api.orchestrator_router import router as orchestrator_router
+
 load_dotenv(Path(__file__).resolve().parent / ".env")
 
 SUPABASE_URL = os.environ.get("SUPABASE_URL", "")
@@ -127,6 +132,7 @@ app.include_router(mail_router)
 app.include_router(address_book_router)
 app.include_router(auth_router)
 app.include_router(office_router, dependencies=[Depends(require_admin)])
+app.include_router(orchestrator_router, dependencies=[Depends(require_admin)])
 app.include_router(workplace_router)
 
 
