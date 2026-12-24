@@ -16,15 +16,14 @@ import { WorkplaceCharacterPicker } from "@/components/workplace-character-picke
 import { WorkplaceChat } from "@/components/workplace-chat";
 import {
   Building,
-  EXILE_LYING_Y,
-  EXILE_SPOTS,
   ExileRoom,
-  isOnExileMat,
+  getSunbedTransform,
   LoungeChair,
   MeetingRoom,
   NameTag,
   SEATED_SCALE,
   SideDoor,
+  SUNBEDS,
 } from "@/components/workplace-commons";
 import {
   CharacterHandle,
@@ -487,7 +486,7 @@ function MemberRoom({
       {/* 보조 의자 */}
       <g transform={`translate(${room.guest_chair.x} ${room.guest_chair.y}) scale(${MEETING.scale / ROOM_SCALE})`}>
         <ChairButton label={`${member.agent_name} 방의 보조 의자에 앉기`} onSelect={onSelectGuestChair}>
-          <LoungeChair x={0} y={0} color={getRugColors(room.interior).fill} side="top">
+          <LoungeChair x={0} y={0} color={getRugColors(room.interior).fill} facing="front">
             {guest_visitor && (
               <g transform={`scale(${SEATED_SCALE})`}>
                 <CharacterFigure character={guest_visitor.character} act={guest_visitor.act} />
@@ -516,39 +515,42 @@ function MemberRoom({
 }
 
 const EXILE = { x: 530, y: 28 };
-const isOnMat = ({ x, y }: Point) => isOnExileMat({ x: x - EXILE.x, y: y - EXILE.y });
+const BED_SPOTS = SUNBEDS.map((bed) => ({ ...bed, x: EXILE.x + bed.x, y: EXILE.y + bed.y }));
+/** 누운 캐릭터를 끄는 손잡이와 말풍선 위치를 정하는 크기. */
+const LYING_SCALE = 0.4;
+// 썬베드에서 이만큼 안에 내려놓으면 그 썬베드에 눕는다.
+const BED_DROP_DISTANCE = 45;
 
-// 누운 순서대로 이름표를 두는 높이: 머리 위, 발밑, 머리 위 한 칸 더.
-const LYING_NAME_YS = [-58, -4, -77];
+/** 그 자리에 있는 썬베드. 좌표가 썬베드와 똑같을 때만 누운 것으로 본다. */
+const getBed = ({ x, y }: Point) => BED_SPOTS.find((bed) => bed.x === x && bed.y === y);
 
-/** 마우스로 옮겨 둔 캐릭터. 유배지 멍석 위에 내려놓으면 눕는다. */
+/** 마우스로 옮겨 둔 캐릭터. 유배지 썬베드에 내려놓으면 눕는다. */
 function FreeMember({
   member,
   step,
   act,
   lifted = false,
-  lying_order = 0,
 }: {
   member: WorkplaceMember;
   step: Point;
   act?: CharacterAct;
   lifted?: boolean;
-  /** 멍석에 누운 순서(왼쪽이 0). 옆 사람과 이름표가 겹치지 않게 자리를 달리한다. */
-  lying_order?: number;
 }) {
-  const lying = !lifted && isOnMat(step);
+  const bed = lifted ? undefined : getBed(step);
   return (
     <g transform={`translate(${step.x} ${step.y})`} pointerEvents="none">
-      {!lying && <ellipse cx={0} cy={2} rx={27} ry={6} fill="#3a2417" opacity={lifted ? 0.18 : 0.3} />}
-      <g transform={`translate(0 ${lifted ? -8 : 0}) scale(${GUEST_SCALE})`}>
-        {lying ? (
+      {!bed && <ellipse cx={0} cy={2} rx={27} ry={6} fill="#3a2417" opacity={lifted ? 0.18 : 0.3} />}
+      {bed ? (
+        <g transform={getSunbedTransform(bed.side)}>
           <LyingFigure character={member.character} act={act} />
-        ) : (
+        </g>
+      ) : (
+        <g transform={`translate(0 ${lifted ? -8 : 0}) scale(${GUEST_SCALE})`}>
           <CharacterFigure character={member.character} walking act={act} />
-        )}
-      </g>
+        </g>
+      )}
       <g transform={`translate(0 ${lifted ? -8 : 0}) scale(${MEETING.scale})`}>
-        <NameTag x={0} y={lying ? LYING_NAME_YS[lying_order % LYING_NAME_YS.length] : -82} name={member.agent_name} presence_color={PRESENCE[member.presence].color} />
+        <NameTag x={0} y={bed ? bed.name_y : -82} name={member.agent_name} presence_color={PRESENCE[member.presence].color} />
       </g>
     </g>
   );
@@ -557,8 +559,8 @@ function FreeMember({
 const OFFICE: Place = { location: "office", position_x: null, position_y: null };
 const toPlace = ({ location, position_x, position_y }: Place): Place => ({ location, position_x, position_y });
 
-// 이 거리 안에 있으면 말을 걸거나 투닥거릴 수 있다.
-const NEAR_DISTANCE = 170;
+// 회의실 옆자리까지 닿는 거리. 이 안에 있으면 말을 걸거나 투닥거릴 수 있다.
+const NEAR_DISTANCE = 200;
 
 function WorkplaceScene({
   members,
@@ -632,15 +634,17 @@ function WorkplaceScene({
       setReplayCount((count) => count + 1);
     }
   };
-  // 유배지 멍석에서 비어 있는 자리로 간다. 자리가 정해져 있지 않으므로 마우스로 옮긴 것처럼 좌표로 저장한다.
-  const goToExile = () => {
-    if (!me || !isSettled(me)) return;
-    const spots = EXILE_SPOTS.map((spot) => ({ x: EXILE.x + spot.x, y: EXILE.y + spot.y }));
-    const isNear = (member: WorkplaceMember, spot: Point) =>
-      member.location === "free" && Math.hypot((member.position_x ?? 0) - spot.x, (member.position_y ?? 0) - spot.y) < 45;
-    if (spots.some((spot) => isNear(me, spot))) return;
-    const spot = spots.find((candidate) => !members.some((member) => !isMe(member) && isNear(member, candidate)));
-    if (spot) onMove({ location: "free", position_x: spot.x, position_y: spot.y });
+  // 비어 있는 썬베드에 눕는다. 썬베드 자리는 마우스로 옮긴 것처럼 좌표로 저장한다.
+  const isBedTaken = (bed: Point) =>
+    members.some((member) => !isMe(member) && member.location === "free" && member.position_x === bed.x && member.position_y === bed.y);
+  const getBedHandler = (index: number) => {
+    const { x, y } = BED_SPOTS[index];
+    if (isBedTaken({ x, y })) return undefined;
+    return () => {
+      if (!me || !isSettled(me)) return;
+      const place: Place = { location: "free", position_x: x, position_y: y };
+      if (!isSamePlace(me, place)) onMove(place);
+    };
   };
   // 다른 사람이 앉았거나 앉으러 가는 자리는 누를 수 없다. 탕비실 기구는 함께 쓴다.
   const getSeatHandler = (location: LocationKey) => {
@@ -655,7 +659,10 @@ function WorkplaceScene({
   // 같은 탕비실 기구 앞에서는 방 번호 순서대로 옆으로 늘어선다.
   const getOrder = (member: WorkplaceMember, location: LocationKey) =>
     members.filter((other) => other.location === location && other.room < member.room).length;
-  const getMemberStep = (member: WorkplaceMember): Step => getStep(member, member.room, getOrder(member, member.location));
+  const getMemberStep = (member: WorkplaceMember): Step => {
+    const step = getStep(member, member.room, getOrder(member, member.location));
+    return member.location === "free" && getBed(step) ? { ...step, scale: LYING_SCALE } : step;
+  };
   const getDistance = (first: Step, second: Step) => Math.hypot(first.x - second.x, first.y - second.y);
 
   // 가까이 있는 두 사람 사이에서만 상호작용을 보여준다.
@@ -694,8 +701,12 @@ function WorkplaceScene({
       : undefined;
 
   const handleDrop = ({ x, y }: Point) => {
-    // 멍석에 내려놓으면 몸이 멍석 밖으로 나가지 않게 발 높이를 맞춘다.
-    const place: Place = { location: "free", position_x: x, position_y: isOnMat({ x, y }) ? EXILE.y + EXILE_LYING_Y : y };
+    // 썬베드 가까이에 내려놓으면 가장 가까운 빈 썬베드에 눕는다.
+    const getBedDistance = (bed: Point) => Math.hypot(bed.x - x, bed.y - y);
+    const bed = BED_SPOTS.filter((spot) => !isBedTaken(spot) && getBedDistance(spot) <= BED_DROP_DISTANCE).sort(
+      (first, second) => getBedDistance(first) - getBedDistance(second)
+    )[0];
+    const place: Place = { location: "free", position_x: bed?.x ?? x, position_y: bed?.y ?? y };
     restedRef.current = false;
     handleArrive(my_member_id, place);
     onMove(place);
@@ -745,14 +756,6 @@ function WorkplaceScene({
     .filter((member) => isAt(member, "free"))
     .map((member) => ({ member, step: getMemberStep(member) }))
     .sort((first, second) => first.step.y - second.step.y);
-  // 멍석에 누운 사람들. 왼쪽부터 센다.
-  const lyingIds = freeMembers
-    .filter(({ step }) => isOnMat(step))
-    .sort((first, second) => first.step.x - second.step.x)
-    .map(({ member }) => member.member_id);
-  // 이름표가 발밑에 있는 사람은 옆 사람의 발에 가리지 않게 나중에 그린다.
-  const isNameBelow = (member: WorkplaceMember) => lyingIds.indexOf(member.member_id) % 2 === 1;
-  freeMembers.sort((first, second) => Number(isNameBelow(first.member)) - Number(isNameBelow(second.member)));
   guests.sort((first, second) => (first.order % 2) - (second.order % 2));
 
   return (
@@ -767,8 +770,7 @@ function WorkplaceScene({
       />
       <ExileRoom
         {...EXILE}
-        mat_open={lyingIds.length > 0}
-        onSelectMat={goToExile}
+        getBedHandler={getBedHandler}
       />
       <MeetingRoom {...MEETING} seats={seats} onOpenChat={me && isAt(me, "meeting") ? onOpenChat : undefined} />
       {members.map((member) => (
@@ -800,13 +802,7 @@ function WorkplaceScene({
         );
       })}
       {freeMembers.map(({ member, step }) => (
-        <FreeMember
-          key={member.member_id}
-          member={member}
-          step={step}
-          act={getAct(member)}
-          lying_order={Math.max(lyingIds.indexOf(member.member_id), 0)}
-        />
+        <FreeMember key={member.member_id} member={member} step={step} act={getAct(member)} />
       ))}
       {walkers.map((member) => (
         <WalkingMember

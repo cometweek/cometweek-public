@@ -1,5 +1,5 @@
 import type { ReactNode } from "react";
-import { ChairButton, CharacterFigure, getTextWidth, type CharacterAct, type CharacterKey } from "@/components/workplace-characters";
+import { ChairButton, CharacterFigure, getTextWidth, SeatedLegs, type CharacterAct, type CharacterKey } from "@/components/workplace-characters";
 import {
   Books,
   PendantLamp,
@@ -75,21 +75,68 @@ function RoomFrame({ width, height }: { width: number; height: number }) {
   );
 }
 
-/** 멍석에 누웠을 때 발이 놓이는 높이. */
-export const EXILE_LYING_Y = 142;
-
-/** 유배지 안쪽 좌표가 멍석 위인지. 여기 있는 캐릭터는 눕는다. */
-export const isOnExileMat = ({ x, y }: Point) => x >= 92 && x <= 260 && y >= 100 && y <= 150;
-
-/** 멍석 위에 눕는 자리. 방 안쪽 좌표이고, 앞사람이 있으면 다음 자리를 쓴다. */
-export const EXILE_SPOTS: Point[] = [
-  { x: 176, y: EXILE_LYING_Y },
-  { x: 120, y: EXILE_LYING_Y },
-  { x: 232, y: EXILE_LYING_Y },
+/** 썬베드. x, y는 방 안쪽 좌표이자 누운 캐릭터의 기준점이고, side는 머리를 두는 쪽이다. 뒤쪽 것부터 그리고, 이름표는 옆자리와 겹치지 않는 높이에 둔다. */
+export const SUNBEDS: (Point & { label: string; side: "left" | "right"; name_y: number; cushion: string; shade: string; stripe?: string })[] = [
+  { label: "왼쪽 뒤", x: 137, y: 118, side: "left", name_y: -54, cushion: "#fb8d78", shade: "#dc6b58" },
+  { label: "오른쪽 뒤", x: 227, y: 118, side: "right", name_y: -74, cushion: "#fdf1d6", shade: "#e2cfa6" },
+  { label: "왼쪽 앞", x: 79, y: 134, side: "left", name_y: 21, cushion: "#94d8cf", shade: "#6bb8b0" },
+  { label: "오른쪽 앞", x: 285, y: 134, side: "right", name_y: 21, cushion: "#fdf4e0", shade: "#79aecb", stripe: "#8dbfd8" },
 ];
 
-/** 유배지. 바다 한가운데 외딴섬에 초가집 한 채와 멍석뿐이다. 멍석은 말아 두었다가 누운 사람이 있을 때만 펴고, 누르면 스스로 유배를 간다. */
-export function ExileRoom({ x, y, mat_open, onSelectMat }: Point & { mat_open: boolean; onSelectMat?: () => void }) {
+/** 썬베드와 누운 캐릭터를 같은 자리에 겹쳐 그리는 변환. */
+export const getSunbedTransform = (side: "left" | "right") => `scale(${side === "left" ? 0.4 : -0.4} 0.4)`;
+
+/** 나무 뼈대에 방석을 얹은 썬베드. 머리가 왼쪽인 모습으로 그리고 오른쪽은 뒤집는다. */
+function Sunbed({ side, cushion, shade, stripe }: (typeof SUNBEDS)[number]) {
+  const wood = "M-88,-37 L36,0 M36,0 L91,-20 M-74,-32 L-82,-7 M32,2 L24,26 M86,-17 L92,8 M26,20 L90,2 M-80,-14 L-40,-24";
+  return (
+    <g transform={getSunbedTransform(side)} strokeLinecap="round" strokeLinejoin="round">
+      <path d="M-92,-4 L20,32 L104,8 L20,-22 Z" fill="#3a2417" opacity={0.2} />
+      <path d={wood} fill="none" stroke="#7b4a2c" strokeWidth={11} />
+      <path d={wood} fill="none" stroke="#cf9462" strokeWidth={7} />
+      <g stroke="#7b4a2c" strokeWidth={2.6} className="group-hover:brightness-105">
+        <path d="M-43,-28 L37,-2 V6 L-43,-19 Z M37,-2 L90,-22 V-14 L37,6 Z" fill={shade} />
+        <path d="M-43,-28 L7,-43 L90,-22 L37,-2 Z" fill={cushion} />
+        <path d="M-78,-84 Q-78,-89 -73,-90 L-30,-97 Q-26,-97 -23,-93 L7,-43 L-43,-28 Z" fill={cushion} />
+      </g>
+      {stripe && (
+        <path
+          d="M-66,-88 L-31,-32 M-52,-91 L-17,-36 M-38,-93 L-4,-40 M-31,-32 L48,-7 M-17,-36 L62,-12 M-4,-40 L76,-17"
+          fill="none"
+          stroke={stripe}
+          strokeWidth={6}
+          strokeLinecap="butt"
+        />
+      )}
+    </g>
+  );
+}
+
+const PARASOL_XS = [-36, -23, -8, 8, 23, 36];
+
+/** 기울어진 파라솔. 기준점은 모래에 꽂힌 자리다. */
+function Parasol({ x, y, tilt, colors }: Point & { tilt: number; colors: string[] }) {
+  return (
+    <g transform={`translate(${x} ${y}) rotate(${tilt})`} stroke="#7b4a2c" strokeLinejoin="round" pointerEvents="none">
+      <path d="M0,0 V-66" stroke="#7b4a2c" strokeWidth={3.4} strokeLinecap="round" />
+      <path d="M0,0 V-66" stroke="#eee6da" strokeWidth={2} strokeLinecap="round" />
+      {colors.map((color, index) => {
+        const [from, to] = [PARASOL_XS[index], PARASOL_XS[index + 1]];
+        return (
+          <path
+            key={from}
+            d={`M0,-64 Q${from * 0.85},-60 ${from},-41 Q${(from + to) / 2},-34 ${to},-41 Q${to * 0.85},-60 0,-64 Z`}
+            fill={color}
+            strokeWidth={1.1}
+          />
+        );
+      })}
+    </g>
+  );
+}
+
+/** 유배지. 해 지는 해변에 파라솔 두 개와 썬베드 네 개가 있다. 빈 썬베드를 누르면 스스로 가서 눕는다. */
+export function ExileRoom({ x, y, getBedHandler }: Point & { getBedHandler: (index: number) => (() => void) | undefined }) {
   return (
     <g transform={`translate(${x} ${y})`} role="group" aria-label="유배지">
       <RoomFrame width={400} height={156} />
@@ -117,22 +164,10 @@ export function ExileRoom({ x, y, mat_open, onSelectMat }: Point & { mat_open: b
         <path d="M196,65 h24 l-5,7 h-14 Z" fill="#6d4a33" />
         <path d="M207,64 V46 L219,62 Z" fill="#fff4dc" stroke="#6d4a33" strokeWidth={1} />
 
-        {/* 모래섬 */}
+        {/* 모래사장 */}
         <path d="M22,152 Q30,104 96,92 Q190,76 300,92 Q374,104 384,152 Z" fill="#e8f3ef" opacity={0.7} />
         <path d="M32,152 Q42,108 102,97 Q192,82 296,97 Q364,108 374,152 Z" fill="#ecd096" />
         <path d="M92,112 h0.1 M150,104 h0.1 M214,102 h0.1 M262,112 h0.1 M340,132 h0.1 M60,138 h0.1 M286,140 h0.1" stroke="#c9a765" strokeWidth={3.4} strokeLinecap="round" />
-
-        {/* 초가집 */}
-        <g transform="translate(52 62)">
-          <ellipse cx={34} cy={52} rx={44} ry={5} fill="#3a2417" opacity={0.25} />
-          <rect x={6} y={22} width={56} height={30} fill="#d9b98a" stroke="#8a5a36" strokeWidth={1.4} />
-          <path d="M6,22 V52 M62,22 V52 M36,22 V52" stroke="#6d4a33" strokeWidth={2.4} />
-          <rect x={12} y={29} width={18} height={23} fill="#fff4dc" stroke="#6d4a33" strokeWidth={1.4} />
-          <path d="M18,29 V52 M24,29 V52 M12,37 H30 M12,45 H30" stroke="#6d4a33" strokeWidth={0.9} />
-          <rect x={43} y={30} width={12} height={11} fill="#4b3425" />
-          <path d="M-8,24 Q2,-2 34,-5 Q66,-2 76,24 Q34,15 -8,24 Z" fill="#c79a4b" stroke="#8a6a2e" strokeWidth={1.4} />
-          <path d="M6,17 L16,2 M20,14 L26,-2 M34,13 V-4 M48,14 L42,-2 M62,17 L52,2" stroke="#a37b35" strokeWidth={1.3} strokeLinecap="round" />
-        </g>
 
         {/* 휘어진 소나무 */}
         <g transform="translate(330 122)">
@@ -146,31 +181,15 @@ export function ExileRoom({ x, y, mat_open, onSelectMat }: Point & { mat_open: b
           </g>
         </g>
 
-        {/* 멍석과 밥그릇 */}
-        <ChairButton label="유배지 멍석으로 가기" onSelect={onSelectMat}>
-          {mat_open ? (
-            <>
-              <ellipse cx={176} cy={140} rx={92} ry={11} fill="#3a2417" opacity={0.18} />
-              <path d="M108,82 H244 L264,147 H88 Z" fill="#d8b365" stroke="#94702f" strokeWidth={1.6} strokeLinejoin="round" className="hover:fill-[#e6c47a]" />
-              <path d="M106,90 H246 M103,99 H249 M100,109 H252 M96,121 H256 M92,134 H260 M131,82 L117,147 M153,82 L147,147 M176,82 V147 M199,82 L205,147 M221,82 L235,147" stroke="#94702f" strokeWidth={0.8} opacity={0.7} pointerEvents="none" />
-            </>
-          ) : (
-            <g transform="translate(112 118)">
-              <ellipse cx={46} cy={23} rx={56} ry={6} fill="#3a2417" opacity={0.22} />
-              <path d="M6,0 H88 A8,11 0 0 1 88,22 H6 Z" fill="#d8b365" stroke="#94702f" strokeWidth={1.6} className="hover:fill-[#e6c47a]" />
-              <path d="M8,5 H93 M10,11 H95 M8,17 H93" stroke="#94702f" strokeWidth={0.8} opacity={0.7} pointerEvents="none" />
-              {/* 돌돌 말린 끝과 묶은 끈 */}
-              <ellipse cx={6} cy={11} rx={8} ry={11} fill="#e6c47a" stroke="#94702f" strokeWidth={1.6} />
-              <path d="M6,11 q2,-3 3,0 q0,5 -4,5 q-4,-1 -4,-6 q1,-6 6,-6" fill="none" stroke="#94702f" strokeWidth={1.2} strokeLinecap="round" />
-              <path d="M30,0 q5,11 0,22 M70,0 q5,11 0,22" fill="none" stroke="#b5533c" strokeWidth={3} />
-            </g>
-          )}
-        </ChairButton>
-        <g transform="translate(276 134)">
-          <path d="M-9,-3 h18 q-1,9 -6,9 h-6 q-5,0 -6,-9 Z" fill="#f6f0e2" stroke="#8d7a5c" strokeWidth={1.1} />
-          <ellipse cx={0} cy={-3} rx={9} ry={2.6} fill="#6d5a43" />
-          <path d="M4,-4 L14,-13 M7,-3 L17,-11" stroke="#a37b35" strokeWidth={1.4} strokeLinecap="round" />
-        </g>
+        <Parasol x={114} y={122} tilt={-9} colors={["#f8cd6b", "#fdf4e0", "#f98b7b", "#fdf4e0", "#94d8cf"]} />
+        <Parasol x={250} y={122} tilt={9} colors={["#8dbfd8", "#fdf4e0", "#f8cd6b", "#fdf4e0", "#f98b7b"]} />
+        {SUNBEDS.map((bed, index) => (
+          <g key={bed.label} transform={`translate(${bed.x} ${bed.y})`} className="group">
+            <ChairButton label={`유배지 ${bed.label} 썬베드에 눕기`} onSelect={getBedHandler(index)}>
+              <Sunbed {...bed} />
+            </ChairButton>
+          </g>
+        ))}
       </g>
     </g>
   );
@@ -196,14 +215,15 @@ function BackDoor({ x }: { x: number }) {
   );
 }
 
-type SeatSide = "top" | "left" | "right" | "bottom";
+/** 의자가 바라보는 쪽. front는 정면이고, 나머지는 회의실 테이블 쪽으로 비스듬히 돌아앉는다. */
+type SeatFacing = "front" | "front_right" | "front_left" | "back_right" | "back_left";
 
-// 방 번호 순서대로 정해진 회의실 자리. 회의실 안쪽 좌표이고, 앉은 캐릭터의 기준점이기도 하다.
-export const MEETING_SEATS: (Point & { side: SeatSide })[] = [
-  { x: 153, y: 170, side: "top" },
-  { x: 254, y: 240, side: "right" },
-  { x: 52, y: 240, side: "left" },
-  { x: 153, y: 314, side: "bottom" },
+// 방 번호 순서대로 정해진 회의실 자리. 정사각형 꼭짓점에서 자기 방과 가까운 쪽이다. 회의실 안쪽 좌표이고, 앉은 캐릭터의 기준점이기도 하다.
+export const MEETING_SEATS: (Point & { facing: SeatFacing })[] = [
+  { x: 79, y: 170, facing: "front_right" },
+  { x: 227, y: 170, facing: "front_left" },
+  { x: 79, y: 302, facing: "back_right" },
+  { x: 227, y: 302, facing: "back_left" },
 ];
 export const SEATED_SCALE = 0.47;
 
@@ -219,39 +239,40 @@ export type MeetingSeat = {
   onSelect?: () => void;
 };
 
-/** 팔걸이가 둥근 의자. 앉은 캐릭터(children)는 좌석과 앞쪽 팔걸이 사이에 그린다. */
-export function LoungeChair({ x, y, color, side, children }: Point & { color: string; side: SeatSide; children?: ReactNode }) {
+/** 팔걸이가 둥근 의자. 앉은 캐릭터(children)는 좌석 위에 그리고, 왼쪽을 보는 의자는 캐릭터까지 함께 뒤집는다. */
+export function LoungeChair({ x, y, color, facing, children }: Point & { color: string; facing: SeatFacing; children?: ReactNode }) {
   const edge = { stroke: "#3a2417", strokeOpacity: 0.32, strokeWidth: 1.3 };
-  const seat = <ellipse cx={0} cy={0} rx={21} ry={11.5} fill="#fff1d8" {...edge} />;
+  const is_back = facing.startsWith("back");
+  // 비스듬히 놓인 의자는 등받이가 놓인 방향으로 기울인다.
+  const skew = facing === "front" ? undefined : `skewY(${is_back ? 12 : -12})`;
 
   return (
-    <g transform={`translate(${x} ${y})${side === "right" ? " scale(-1 1)" : ""}`}>
+    <g transform={`translate(${x} ${y})${facing.endsWith("left") ? " scale(-1 1)" : ""}`}>
       <ellipse cx={0} cy={17} rx={31} ry={7} fill="#3a2417" opacity={0.28} />
-      {side === "top" && (
+      {is_back ? (
         <>
-          <path d="M-28,8 V-18 Q-28,-38 0,-38 Q28,-38 28,-18 V8 Q28,16 18,16 H-18 Q-28,16 -28,8 Z" fill={color} {...edge} />
-          <path d="M-19,0 V-15 Q-19,-30 0,-30 Q19,-30 19,-15 V0 Z" fill="#ffffff" opacity={0.2} />
-          {seat}
+          <g transform={skew}>
+            <path d="M-28,-10 q0,-8 6,-8 q5,0 5,6 V8 h-11 Z M28,-10 q0,-8 -6,-8 q-5,0 -5,6 V8 h11 Z" fill={color} {...edge} />
+            <ellipse cx={0} cy={-3} rx={21} ry={11.5} fill="#fff1d8" {...edge} />
+          </g>
           {children}
-          <path d="M-29,-8 q0,-6 5,-6 q5,0 5,6 V8 q0,7 -5,7 q-5,0 -5,-7 Z M29,-8 q0,-6 -5,-6 q-5,0 -5,6 V8 q0,7 5,7 q5,0 5,-7 Z" fill={color} {...edge} />
+          {/* 앉은 사람의 등을 가리는 등받이 뒷면 */}
+          <g transform={skew}>
+            <path d="M-28,-4 Q-28,-17 0,-17 Q28,-17 28,-4 V12 Q28,21 0,21 Q-28,21 -28,12 Z" fill={color} {...edge} />
+            <path d="M-20,-5 Q0,-12 20,-5" fill="none" stroke="#ffffff" strokeWidth={1.6} strokeLinecap="round" opacity={0.35} />
+          </g>
         </>
-      )}
-      {(side === "left" || side === "right") && (
+      ) : (
         <>
-          <path d="M-30,10 V-20 Q-30,-36 -19,-36 Q-9,-36 -8,-22 L-7,-12 H18 Q25,-12 25,-6 V8 Q25,16 16,16 H-20 Q-30,16 -30,10 Z" fill={color} {...edge} />
-          <path d="M-13,-9 V-20 Q-14,-30 -19,-30 Q-22,-30 -22,-20 V-2 Z" fill="#ffffff" opacity={0.2} />
-          {seat}
+          <g transform={skew}>
+            <path d="M-28,8 V-18 Q-28,-38 0,-38 Q28,-38 28,-18 V8 Q28,16 18,16 H-18 Q-28,16 -28,8 Z" fill={color} {...edge} />
+            <path d="M-19,0 V-15 Q-19,-30 0,-30 Q19,-30 19,-15 V0 Z" fill="#ffffff" opacity={0.2} />
+            <ellipse cx={0} cy={0} rx={21} ry={11.5} fill="#fff1d8" {...edge} />
+          </g>
           {children}
-          <path d="M-30,8 Q-30,3 -24,3 H19 Q26,3 26,10 Q26,17 18,17 H-20 Q-30,17 -30,10 Z" fill={color} {...edge} />
-        </>
-      )}
-      {side === "bottom" && (
-        <>
-          <path d="M-28,-4 q0,-8 6,-8 q5,0 5,6 V8 h-11 Z M28,-4 q0,-8 -6,-8 q-5,0 -5,6 V8 h11 Z" fill={color} {...edge} />
-          <g transform="translate(0 -3)">{seat}</g>
-          {children}
-          <path d="M-28,-2 Q-20,7 0,7 Q20,7 28,-2 V12 Q28,22 0,22 Q-28,22 -28,12 Z" fill={color} {...edge} />
-          <path d="M-21,8 Q0,16 21,8" fill="none" stroke="#ffffff" strokeWidth={1.6} strokeLinecap="round" opacity={0.35} />
+          <g transform={skew}>
+            <path d="M-29,-8 q0,-6 5,-6 q5,0 5,6 V8 q0,7 -5,7 q-5,0 -5,-7 Z M29,-8 q0,-6 -5,-6 q-5,0 -5,6 V8 q0,7 5,7 q5,0 5,-7 Z" fill={color} {...edge} />
+          </g>
         </>
       )}
     </g>
@@ -274,23 +295,31 @@ export function NameTag({ x, y, name, presence_color }: Point & { name: string; 
 }
 
 /** 회의실 의자 하나. 앉아 있으면 캐릭터와 이름을 보여준다. */
-function MeetingChair({ seat, position }: { seat: MeetingSeat; position: Point & { side: SeatSide } }) {
-  const { x, y, side } = position;
-  // 아래쪽 자리는 이름표가 테이블을 가리지 않게 의자 밑에, 위쪽 자리는 팀 채팅 단추와 겹치지 않게 옆에 둔다.
-  const name_x = side === "top" ? x + 72 : x;
-  const name_y = { top: y - 40, left: y - 82, right: y - 82, bottom: y + 32 }[side];
+function MeetingChair({ seat, position }: { seat: MeetingSeat; position: Point & { facing: SeatFacing } }) {
+  const { x, y, facing } = position;
+  const is_back = facing.startsWith("back");
+  const is_left = facing.endsWith("left");
+  // 뒤집어 그리는 의자에서는 동작하는 방향도 뒤집는다.
+  const act: CharacterAct | undefined = seat.act && is_left ? { ...seat.act, direction: seat.act.direction === 1 ? -1 : 1 } : seat.act;
 
   return (
     <ChairButton label="회의실 내 의자로 가기" onSelect={seat.onSelect}>
-      <LoungeChair x={x} y={y} color={seat.color} side={side}>
+      <LoungeChair x={x} y={y} color={seat.color} facing={facing}>
         {seat.seated && (
           <g transform={`scale(${SEATED_SCALE})`}>
-            <CharacterFigure character={seat.character} act={seat.act} />
+            <CharacterFigure character={seat.character} act={act} view={is_back ? "back" : "side"} />
+            {!is_back && <SeatedLegs character={seat.character} />}
           </g>
         )}
       </LoungeChair>
+      {/* 아래쪽 자리는 의자 밑에, 위쪽 자리는 가운데 팀 채팅 단추와 겹치지 않게 바깥쪽 머리 위에 이름표를 둔다. */}
       {seat.seated && (
-        <NameTag x={name_x} y={name_y} name={seat.agent_name} presence_color={seat.presence_color} />
+        <NameTag
+          x={is_back ? x : x + (is_left ? 14 : -14)}
+          y={is_back ? y + 31 : y - 84}
+          name={seat.agent_name}
+          presence_color={seat.presence_color}
+        />
       )}
     </ChairButton>
   );
@@ -307,17 +336,21 @@ function RoundTable({ x, y }: Point) {
       <ellipse cx={0} cy={-1} rx={68} ry={38} fill="none" stroke="#c98f54" strokeWidth={1} />
 
       {/* 네 자리의 노트와 머그컵 */}
-      <path d="M-11,-31 h17 l2,9 h-21 Z M-13,22 h21 l-2,9 h-17 Z M-58,-6 h16 l-3,11 h-17 Z M43,-6 h16 l4,11 h-17 Z" fill="#fffdf6" stroke="#c4b79f" strokeWidth={0.8} />
-      <path d="M-8,-28 h11 M-9,-25.5 h13 M-9,25 h13 M-8,27.8 h10 M-56,-3 h11 M-57.5,0 h11 M46,-3 h11 M47,0 h11" stroke="#b9c3cf" strokeWidth={1} />
       {[
-        [15, -31],
-        [-24, 21],
-        [-46, 10],
-        [40, -17],
-      ].map(([cup_x, cup_y]) => (
-        <g key={`${cup_x}-${cup_y}`} transform={`translate(${cup_x} ${cup_y})`}>
-          <rect width={6.5} height={7.5} rx={1.4} fill="#fffaf0" stroke="#b9ab94" strokeWidth={0.8} />
-          <path d="M6.5,1.6 q3.4,2.1 0,4.3" fill="none" stroke="#b9ab94" strokeWidth={1.1} />
+        [-1, -1],
+        [1, -1],
+        [-1, 1],
+        [1, 1],
+      ].map(([side_x, side_y]) => (
+        <g key={`${side_x}${side_y}`} transform={`translate(${side_x * 40} ${side_y * 18 - 1})`}>
+          <g transform={`skewY(${side_x * side_y * -14})`}>
+            <rect x={-9} y={-5.5} width={18} height={11} fill="#fffdf6" stroke="#c4b79f" strokeWidth={0.8} />
+            <path d="M-6,-2 h12 M-6,1 h9" stroke="#b9c3cf" strokeWidth={1} />
+          </g>
+          <g transform={`translate(${side_x > 0 ? -21 : 14} ${side_y * 7 - 4})`}>
+            <rect width={6.5} height={7.5} rx={1.4} fill="#fffaf0" stroke="#b9ab94" strokeWidth={0.8} />
+            <path d="M6.5,1.6 q3.4,2.1 0,4.3" fill="none" stroke="#b9ab94" strokeWidth={1.1} />
+          </g>
         </g>
       ))}
 
@@ -330,7 +363,7 @@ function RoundTable({ x, y }: Point) {
   );
 }
 
-/** 건물 한가운데의 회의실. 원형 테이블에 네 명이 다이아몬드 꼭짓점 자리로 둘러앉는다. */
+/** 건물 한가운데의 회의실. 원형 테이블에 네 명이 정사각형 꼭짓점 자리로 둘러앉는다. */
 export function MeetingRoom({
   x,
   y,
@@ -340,12 +373,12 @@ export function MeetingRoom({
 }: Point & {
   scale: number;
   seats: MeetingSeat[];
-  /** 내가 회의실에 앉아 있을 때만 있다. 초록 의자 위에 팀 채팅 단추를 띄운다. */
+  /** 내가 회의실에 앉아 있을 때만 있다. 발표 화면 아래에 팀 채팅 단추를 띄운다. */
   onOpenChat?: () => void;
 }) {
   // 아래쪽 자리는 테이블보다 앞에 있으므로 나중에 그린다.
   const placed = MEETING_SEATS.map((position, index) => ({ position, seat: seats[index] })).filter(({ seat }) => seat);
-  const inFront = placed.filter(({ position }) => position.side === "bottom");
+  const inFront = placed.filter(({ position }) => position.facing.startsWith("back"));
 
   return (
     <g transform={`translate(${x} ${y}) scale(${scale})`}>
@@ -381,7 +414,7 @@ export function MeetingRoom({
         <BackDoor x={228} />
 
         {placed
-          .filter(({ position }) => position.side !== "bottom")
+          .filter(({ position }) => !position.facing.startsWith("back"))
           .map(({ position, seat }) => (
             <MeetingChair key={seat.member_id} position={position} seat={seat} />
           ))}
