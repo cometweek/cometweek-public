@@ -2,7 +2,9 @@ import os
 
 import httpx
 from postgrest.exceptions import APIError
-from supabase import Client, ClientOptions, create_client
+from supabase import Client, ClientOptions, StorageException, create_client
+
+CHAT_FILE_BUCKET = "workplace-chat-files"
 
 
 class WorkplaceConfigError(Exception):
@@ -56,7 +58,7 @@ class WorkplaceRepository:
         try:
             response = (
                 client.table("workplace_messages")
-                .select("message_id, member_id, content, created_at")
+                .select("message_id, member_id, content, created_at, file_name, file_size")
                 .order("message_id", desc=True)
                 .limit(limit)
                 .execute()
@@ -65,13 +67,42 @@ class WorkplaceRepository:
             raise WorkplaceStorageError("팀 채팅을 불러오지 못했습니다.") from error
         return response.data
 
-    def insert_message(self, access_token: str, member_id: str, content: str) -> None:
-        """본인 이름으로만 쓸 수 있다. 다른 사람 이름은 RLS가 막는다."""
+    def insert_message(self, access_token: str, member_id: str, content: str, file: dict | None = None) -> None:
+        """본인 이름으로만 쓸 수 있다. 다른 사람 이름은 RLS가 막는다. file은 file_path, file_name, file_size다."""
         client = self._create_client(access_token)
         try:
-            client.table("workplace_messages").insert({"member_id": member_id, "content": content}).execute()
+            client.table("workplace_messages").insert(
+                {"member_id": member_id, "content": content, **(file or {})}
+            ).execute()
         except (APIError, httpx.HTTPError) as error:
             raise WorkplaceStorageError("메시지를 보내지 못했습니다.") from error
+
+    def find_file_path(self, access_token: str, message_id: int) -> str | None:
+        """메시지에 붙은 파일의 보관 위치. 메시지나 파일이 없으면 None이다."""
+        client = self._create_client(access_token)
+        try:
+            response = (
+                client.table("workplace_messages").select("file_path").eq("message_id", message_id).execute()
+            )
+        except (APIError, httpx.HTTPError) as error:
+            raise WorkplaceStorageError("파일을 불러오지 못했습니다.") from error
+        return response.data[0]["file_path"] if response.data else None
+
+    def upload_file(self, access_token: str, file_path: str, file_bytes: bytes) -> None:
+        client = self._create_client(access_token)
+        try:
+            client.storage.from_(CHAT_FILE_BUCKET).upload(
+                file_path, file_bytes, {"content-type": "application/octet-stream"}
+            )
+        except (StorageException, httpx.HTTPError) as error:
+            raise WorkplaceStorageError("파일을 올리지 못했습니다.") from error
+
+    def download_file(self, access_token: str, file_path: str) -> bytes:
+        client = self._create_client(access_token)
+        try:
+            return client.storage.from_(CHAT_FILE_BUCKET).download(file_path)
+        except (StorageException, httpx.HTTPError) as error:
+            raise WorkplaceStorageError("파일을 불러오지 못했습니다.") from error
 
     def _create_client(self, access_token: str) -> Client:
         if not self.supabase_url or not self.supabase_key:
@@ -82,4 +113,5 @@ class WorkplaceRepository:
             options=ClientOptions(auto_refresh_token=False, persist_session=False),
         )
         client.postgrest.auth(access_token)
+        client.options.headers["Authorization"] = f"Bearer {access_token}"  # 파일 보관함(storage)이 쓴다.
         return client

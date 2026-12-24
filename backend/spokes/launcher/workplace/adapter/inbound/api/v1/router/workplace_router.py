@@ -1,7 +1,7 @@
 from collections.abc import Callable
 from typing import Annotated, TypeVar
 
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, Depends, File, Form, HTTPException, Response, UploadFile
 
 try:
     from shared.auth.adapter.inbound.api.v1.router.auth_router import require_user
@@ -13,6 +13,7 @@ except ImportError:
 from ..schema.workplace_request_schema import (
     AgentNameRequest,
     CharacterRequest,
+    ChatFileContent,
     ChatRequest,
     EmoteRequest,
     HeartbeatRequest,
@@ -28,6 +29,7 @@ from .....outbound.repositories.supabase_workplace_repository import (
     WorkplaceStorageError,
 )
 from ......use_cases.interactors.workplace_interactor import (
+    ChatFileNotFoundError,
     NotTeamMemberError,
     SeatTakenError,
     TargetUnavailableError,
@@ -38,6 +40,8 @@ router = APIRouter(prefix="/workplace")
 
 ResponseModel = TypeVar("ResponseModel")
 CurrentUser = Annotated[SignedInUser, Depends(require_user)]
+
+MAX_CHAT_FILE_BYTES = 10 * 1024 * 1024
 
 
 @router.post("/heartbeat")
@@ -101,12 +105,42 @@ def send_chat(data: ChatRequest, user: CurrentUser) -> ChatResponse:
     return _respond(lambda: WorkplaceService().send_chat(user.email, user.access_token, data.content))
 
 
+@router.post("/chat/file")
+def send_chat_file(
+    user: CurrentUser,
+    file: Annotated[UploadFile, File()],
+    content: Annotated[ChatFileContent, Form()] = "",
+) -> ChatResponse:
+    if not file.size:
+        raise HTTPException(status_code=400, detail="빈 파일은 보낼 수 없습니다.")
+    if file.size > MAX_CHAT_FILE_BYTES:
+        raise HTTPException(status_code=413, detail="파일은 10MB 이하만 보낼 수 있습니다.")
+    return _respond(lambda: (
+        WorkplaceService().send_chat_file(
+            user.email, user.access_token, content, file.filename or "", file.file.read()
+        )
+    ))
+
+
+@router.get("/chat/{message_id}/file")
+def download_chat_file(message_id: int, user: CurrentUser) -> Response:
+    file_bytes = _respond(lambda: WorkplaceService().get_chat_file(user.email, user.access_token, message_id))
+    # 올린 파일을 브라우저가 바로 열어 실행하지 않고 항상 내려받게 한다.
+    return Response(
+        content=file_bytes,
+        media_type="application/octet-stream",
+        headers={"Content-Disposition": "attachment", "X-Content-Type-Options": "nosniff"},
+    )
+
+
 def _respond(call_service: Callable[[], ResponseModel]) -> ResponseModel:
     """서비스 예외를 HTTP 오류로 바꾼다."""
     try:
         return call_service()
     except NotTeamMemberError as error:
         raise HTTPException(status_code=403, detail=str(error)) from error
+    except ChatFileNotFoundError as error:
+        raise HTTPException(status_code=404, detail=str(error)) from error
     except (SeatTakenError, TargetUnavailableError) as error:
         raise HTTPException(status_code=409, detail=str(error)) from error
     except WorkplaceConfigError as error:

@@ -1,7 +1,9 @@
 from datetime import datetime, timedelta, timezone
+from uuid import uuid4
 
 from ...adapter.inbound.api.v1.schema.workplace_response_schema import (
     CharacterKey,
+    ChatFile,
     ChatMessage,
     ChatResponse,
     EmoteKey,
@@ -42,6 +44,7 @@ NO_INTERACTION = {"interaction": None, "interaction_with": None, "interaction_te
 SINGLE_SEATS = {f"{kind}_{number}" for kind in ("sofa", "guest", "host") for number in range(1, 5)}
 
 CHAT_LIMIT = 50
+FILE_NAME_LIMIT = 255
 
 
 class NotTeamMemberError(Exception):
@@ -54,6 +57,10 @@ class SeatTakenError(Exception):
 
 class TargetUnavailableError(Exception):
     """말을 걸 상대가 접속해 있지 않을 때."""
+
+
+class ChatFileNotFoundError(Exception):
+    """메시지에 붙은 파일이 없을 때."""
 
 
 class WorkplaceService:
@@ -170,6 +177,27 @@ class WorkplaceService:
         self.repository.insert_message(access_token, my_row["member_id"], content)
         return self._build_chat(rows, my_row, access_token)
 
+    def send_chat_file(
+        self, email: str, access_token: str, content: str, file_name: str, file_bytes: bytes
+    ) -> ChatResponse:
+        """파일을 보관함에 올린 뒤 메시지로 남긴다. 보관 이름은 겹치지 않게 새로 짓고, 원래 이름은 메시지에 적는다."""
+        rows, my_row = self._find_rows(email, access_token)
+        file = {
+            "file_path": f"{my_row['member_id']}/{uuid4().hex}",
+            "file_name": file_name[-FILE_NAME_LIMIT:] or "file",
+            "file_size": len(file_bytes),
+        }
+        self.repository.upload_file(access_token, file["file_path"], file_bytes)
+        self.repository.insert_message(access_token, my_row["member_id"], content, file)
+        return self._build_chat(rows, my_row, access_token)
+
+    def get_chat_file(self, email: str, access_token: str, message_id: int) -> bytes:
+        self._find_rows(email, access_token)
+        file_path = self.repository.find_file_path(access_token, message_id)
+        if file_path is None:
+            raise ChatFileNotFoundError("파일을 찾을 수 없습니다.")
+        return self.repository.download_file(access_token, file_path)
+
     def _build_chat(self, rows: list[dict], my_row: dict, access_token: str) -> ChatResponse:
         names = {member_id: member_name for member_id, member_name, *_ in MEMBERS}
         characters = {row["member_id"]: row["character"] for row in rows}
@@ -183,6 +211,9 @@ class WorkplaceService:
                     character=characters.get(message["member_id"]),
                     role=roles.get(message["member_id"]),
                     content=message["content"],
+                    file=ChatFile(file_name=message["file_name"], file_size=message["file_size"])
+                    if message["file_name"]
+                    else None,
                     created_at=message["created_at"],
                     is_mine=message["member_id"] == my_row["member_id"],
                 )

@@ -51,12 +51,18 @@ class LeaveResponse(BaseModel):
     ok: bool
 
 
+class ChatFile(BaseModel):
+    file_name: str
+    file_size: int  # 바이트
+
+
 class ChatMessage(BaseModel):
     message_id: int
     member_name: str
     character: CharacterKey | None  # 보낸 사람이 지금 고른 캐릭터
     role: RoleKey | None  # 보낸 사람이 지금 고른 역할
-    content: str
+    content: str  # 파일만 보냈으면 빈 문자열
+    file: ChatFile | None  # 함께 보낸 파일
     created_at: datetime
     is_mine: bool
 

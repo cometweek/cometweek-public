@@ -61,5 +61,9 @@ class CharacterRequest(BaseModel):
     character: CharacterKey
 
 
+# 파일과 함께 보내는 글. 비워도 된다.
+ChatFileContent = Annotated[str, StringConstraints(strip_whitespace=True, max_length=500)]
+
+
 class ChatRequest(BaseModel):
     content: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=500)]
