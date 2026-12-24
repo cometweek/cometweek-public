@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type KeyboardEvent, type PointerEvent as ReactPointerEvent, type ReactNode } from "react";
-import { ChairButton, getTextWidth } from "@/components/workplace-characters";
+import { ARM_COLORS, ChairButton, getTextWidth, PUNCH_HIT, PUNCH_MS, type CharacterKey } from "@/components/workplace-characters";
 import { PLAN, type EmoteKey, type InteractionKey, type Step } from "@/components/workplace-paths";
 
 type Point = { x: number; y: number };
@@ -312,27 +312,120 @@ export function InteractionMenu({
   );
 }
 
-/** 투닥거리는 먼지 구름과 별. 맞는 사람 쪽에 가깝게 그린다. */
-export function TussleEffect({ actor, target }: { actor: Step; target: Step }) {
-  const x = actor.x + (target.x - actor.x) * 0.62;
-  const y = actor.y + (target.y - actor.y) * 0.62 - 42;
+const BURST = "M0,-24 L6,-10 L19,-17 L13,-4 L26,2 L12,7 L16,21 L3,12 L-7,24 L-8,10 L-23,13 L-13,2 L-25,-8 L-10,-9 L-14,-22 L-3,-12 Z";
+
+/** 상대에게 뻗는 주먹 하나. 닿는 순간 타격 효과가 터진다. */
+function Punch({ from, to, arm, delay, word }: { from: Point; to: Point; arm: { fill: string; line: string }; delay: number; word: string }) {
+  const armRef = useRef<SVGGElement>(null);
+  const gloveRef = useRef<SVGGElement>(null);
+  const burstRef = useRef<SVGGElement>(null);
+  const reach = Math.hypot(to.x - from.x, to.y - from.y);
+  const angle = (Math.atan2(to.y - from.y, to.x - from.x) * 180) / Math.PI;
+
+  useEffect(() => {
+    if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+    const timing = { duration: PUNCH_MS, iterations: Infinity, delay, fill: "backwards" as const };
+    // 살짝 당겼다가 빠르게 뻗고, 닿은 채로 잠깐 버틴 뒤 거둔다.
+    const stretch = [
+      { at: 0.22, offset: 0, easing: "ease-out" },
+      { at: 0.1, offset: 0.18, easing: "cubic-bezier(0.5, 0, 0.9, 0.6)" },
+      { at: 1, offset: PUNCH_HIT },
+      { at: 0.96, offset: PUNCH_HIT + 0.1, easing: "ease-out" },
+      { at: 0.22, offset: 0.8 },
+      { at: 0.22, offset: 1 },
+    ];
+    const motions = [
+      armRef.current?.animate(stretch.map(({ at, ...frame }) => ({ ...frame, transform: `scaleX(${at})` })), timing),
+      gloveRef.current?.animate(stretch.map(({ at, ...frame }) => ({ ...frame, transform: `translateX(${at * reach}px)` })), timing),
+      burstRef.current?.animate(
+        [
+          { transform: "scale(0) rotate(-20deg)", opacity: 0, offset: 0 },
+          { transform: "scale(0.3) rotate(-20deg)", opacity: 0, offset: PUNCH_HIT - 0.01 },
+          { transform: "scale(1.15) rotate(0deg)", opacity: 1, offset: PUNCH_HIT + 0.07 },
+          { transform: "scale(1) rotate(4deg)", opacity: 1, offset: PUNCH_HIT + 0.22 },
+          { transform: "scale(1.35) rotate(10deg)", opacity: 0, offset: PUNCH_HIT + 0.38 },
+          { transform: "scale(0) rotate(-20deg)", opacity: 0, offset: 1 },
+        ],
+        timing
+      ),
+    ];
+    return () => motions.forEach((motion) => motion?.cancel());
+  }, [reach, delay]);
+
   return (
-    <g transform={`translate(${x} ${y})`} pointerEvents="none">
-      <g className="motion-safe:animate-pulse" fill="#fff7e6" stroke="#b9a58a" strokeWidth={1.4} opacity={0.92}>
-        <circle cx={-17} cy={7} r={13} />
-        <circle cx={17} cy={8} r={12} />
-        <circle cx={0} cy={-6} r={15} />
-        <circle cx={1} cy={12} r={13} />
+    <>
+      <g transform={`translate(${from.x} ${from.y}) rotate(${angle})`}>
+        <g ref={armRef}>
+          <rect x={0} y={-6.5} width={reach} height={13} rx={4} fill={arm.line} />
+          <rect x={0} y={-5} width={reach} height={10} fill={arm.fill} />
+        </g>
+        <g ref={gloveRef} style={{ transform: `translateX(${reach}px)` }}>
+          <rect x={-13} y={-8.5} width={8} height={17} rx={2.5} fill="#fff7e6" stroke="#8f1d22" strokeWidth={1.6} />
+          <path d="M-6,-9 C2,-15 17,-12 17,0 C17,12 2,15 -6,9 Z" fill="#e23b3f" stroke="#8f1d22" strokeWidth={1.8} strokeLinejoin="round" />
+          <path d="M-3,-8 C1,-15 11,-13 9,-7 C7,-3 1,-3 -3,-4" fill="#ee5a5c" stroke="#8f1d22" strokeWidth={1.5} strokeLinejoin="round" />
+          <ellipse cx={10} cy={5} rx={3} ry={2} fill="#ffffff" opacity={0.45} />
+        </g>
       </g>
-      {[
-        { x: -26, y: -16, emoji: "💢" },
-        { x: 27, y: -14, emoji: "⭐" },
-        { x: 0, y: 6, emoji: "💥" },
-      ].map((item, index) => (
-        <text key={item.emoji} x={item.x} y={item.y} textAnchor="middle" fontSize={index === 2 ? 24 : 18} className="motion-safe:animate-bounce" style={{ animationDelay: `${index * 170}ms`, transformBox: "fill-box" }}>
-          {item.emoji}
-        </text>
+      <g transform={`translate(${to.x} ${to.y})`}>
+        <g ref={burstRef}>
+          <path d={BURST} fill="#ffcf3d" stroke="#d9541e" strokeWidth={2.2} strokeLinejoin="round" />
+          <path d={BURST} transform="scale(0.62)" fill="#fffbe8" />
+          <text y={4.5} textAnchor="middle" fontSize={13} fontWeight={800} fill="#c2331a">
+            {word}
+          </text>
+        </g>
+      </g>
+    </>
+  );
+}
+
+/** 투닥거리기. 누른 사람이 상대에게 두 주먹을 번갈아 뻗는다. */
+export function TussleEffect({ actor, target, character }: { actor: Step; target: Step; character: CharacterKey }) {
+  const angerRef = useRef<SVGGElement>(null);
+  useEffect(() => {
+    if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+    const motion = angerRef.current?.animate([{ transform: "scale(0.85)" }, { transform: "scale(1.15)" }], {
+      duration: PUNCH_MS / 2,
+      iterations: Infinity,
+      direction: "alternate",
+      easing: "ease-in-out",
+    });
+    return () => motion?.cancel();
+  }, []);
+
+  const facing = target.x >= actor.x ? 1 : -1;
+  const punches = [-1, 1].map((side) => {
+    const from = { x: actor.x + side * 30 * actor.scale, y: actor.y - 46 * actor.scale };
+    const center = { x: target.x + side * 8 * target.scale, y: target.y - (side === 1 ? 84 : 56) * target.scale };
+    // 상대 몸 가운데가 아니라 이쪽을 향한 겉면에서 멈춘다. 바짝 붙어 있어도 주먹은 보이게 뻗는다.
+    const distance = Math.max(Math.hypot(center.x - from.x, center.y - from.y), 1);
+    const reach = Math.max(distance - 30 * target.scale, distance * 0.8, 26);
+    return {
+      side,
+      from,
+      to: { x: from.x + ((center.x - from.x) / distance) * reach, y: from.y + ((center.y - from.y) / distance) * reach },
+    };
+  });
+
+  return (
+    <g pointerEvents="none" role="img" aria-label="주먹질">
+      {punches.map(({ side, from, to }) => (
+        <Punch
+          key={side}
+          from={from}
+          to={to}
+          arm={ARM_COLORS[character]}
+          delay={side === facing ? 0 : PUNCH_MS / 2}
+          word={side === 1 ? "퍽!" : "팍!"}
+        />
       ))}
+      <g transform={`translate(${actor.x - facing * 34 * actor.scale} ${getHeadY(actor) + 14})`}>
+        <g ref={angerRef}>
+          <text textAnchor="middle" fontSize={19}>
+            💢
+          </text>
+        </g>
+      </g>
     </g>
   );
 }

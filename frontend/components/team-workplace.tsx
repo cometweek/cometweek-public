@@ -822,7 +822,7 @@ function WorkplaceScene({
         interaction_text ? (
           <SpeechBubble key={actor.member_id} speaker={actorStep} listener={targetStep} text={interaction_text} />
         ) : (
-          <TussleEffect key={actor.member_id} actor={actorStep} target={targetStep} />
+          <TussleEffect key={actor.member_id} actor={actorStep} target={targetStep} character={actor.character} />
         )
       )}
       {members.map((member) =>

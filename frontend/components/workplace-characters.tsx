@@ -479,8 +479,8 @@ export const FEET_COLORS: Record<CharacterKey, string> = {
   deer: "#7a4d33",
 };
 
-// 만세할 때 들어 올리는 팔의 색과 외곽선.
-const ARM_COLORS: Record<CharacterKey, { fill: string; line: string }> = {
+// 만세하거나 주먹을 뻗을 때 보이는 팔의 색과 외곽선.
+export const ARM_COLORS: Record<CharacterKey, { fill: string; line: string }> = {
   dog: { fill: "#fff3df", line: "#8f5a30" },
   hamster: { fill: "#f1bd74", line: "#9b6331" },
   koala: { fill: "#a9adb5", line: "#5d636d" },
@@ -504,6 +504,10 @@ const ARM_COLORS: Record<CharacterKey, { fill: string; line: string }> = {
 /** 다른 캐릭터에게 하는 동작. direction은 상대가 있는 쪽(1이면 오른쪽)이다. */
 export type CharacterAct = { interaction: "talk" | "tussle"; direction: 1 | -1 };
 
+// 투닥거릴 때 주먹 하나를 뻗었다가 거두는 시간과, 그중 상대에게 닿는 때. 두 주먹을 번갈아 뻗는다.
+export const PUNCH_MS = 560;
+export const PUNCH_HIT = 0.35;
+
 /** 책상 없이 캐릭터만. 걸어갈 때는 발을 붙인다. 기준점은 몸 아래쪽 가운데다. */
 export function CharacterFigure({
   character,
@@ -525,15 +529,18 @@ export function CharacterFigure({
 
   useEffect(() => {
     if (!interaction || window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
-    // 말할 때는 상대 쪽으로 기울며 까딱이고, 투닥거릴 때는 빠르게 부딪친다.
+    // 말할 때는 상대 쪽으로 기울며 까딱이고, 투닥거릴 때는 주먹이 닿을 때마다 몸을 앞으로 싣는다.
     const motion = actRef.current?.animate(
       interaction === "talk"
         ? [{ transform: "translateY(0px) rotate(0deg)" }, { transform: `translateY(-5px) rotate(${direction * 6}deg)` }]
         : [
-            { transform: `translateX(${direction * -8}px) rotate(${direction * -7}deg)` },
-            { transform: `translateX(${direction * 18}px) rotate(${direction * 10}deg)` },
+            { transform: `translateX(${direction * -5}px) rotate(${direction * -5}deg)` },
+            { transform: `translateX(${direction * 13}px) rotate(${direction * 9}deg)`, offset: PUNCH_HIT * 2 },
+            { transform: `translateX(${direction * -5}px) rotate(${direction * -5}deg)` },
           ],
-      { duration: interaction === "talk" ? 420 : 150, iterations: Infinity, direction: "alternate", easing: "ease-in-out" }
+      interaction === "talk"
+        ? { duration: 420, iterations: Infinity, direction: "alternate", easing: "ease-in-out" }
+        : { duration: PUNCH_MS / 2, iterations: Infinity }
     );
     return () => motion?.cancel();
   }, [interaction, direction]);
@@ -552,6 +559,10 @@ export function CharacterFigure({
           </g>
         ))}
       <Character happy={cheering || interaction === "talk"} />
+      {/* 화난 눈썹 */}
+      {interaction === "tussle" && (
+        <path d="M-31,-128 L-12,-119 M31,-128 L12,-119" fill="none" stroke={EYE} strokeWidth={5} strokeLinecap="round" />
+      )}
     </g>
   );
 }
