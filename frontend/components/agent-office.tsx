@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import type { KeyboardEvent } from "react";
+import type { KeyboardEvent, ReactNode } from "react";
 import Link from "next/link";
 import { Armchair } from "lucide-react";
 import { OfficeAnimal, type AnimalKey } from "@/components/office-characters";
@@ -64,6 +64,9 @@ const SEATS = [
   { x: 1010, y: 590 },
 ];
 
+// 누른 캐릭터가 일어나는 높이.
+const STAND_HEIGHT = 24;
+
 const SNOW = [
   [18, 22], [52, 60], [90, 30], [130, 75], [160, 40], [35, 110], [75, 135], [120, 120],
   [150, 150], [25, 150], [100, 90], [170, 100], [60, 15], [140, 15],
@@ -103,17 +106,31 @@ function useOffice() {
   return { data, error };
 }
 
+/** 누른 캐릭터가 자리에서 살짝 일어나고, 다른 캐릭터를 누르면 다시 앉는다. */
+function Rising({ standing, children }: { standing: boolean; children: ReactNode }) {
+  return (
+    <g
+      className="transition-transform duration-300 ease-[cubic-bezier(0.34,1.56,0.64,1)] motion-reduce:transition-none"
+      style={{ transform: `translateY(${standing ? -STAND_HEIGHT : 0}px)` }}
+    >
+      {children}
+    </g>
+  );
+}
+
 function Workstation({
   agent,
   x,
   y,
   selected,
+  standing,
   onSelect,
 }: {
   agent: AgentMember;
   x: number;
   y: number;
   selected: boolean;
+  standing: boolean;
   onSelect: () => void;
 }) {
   function handleKeyDown(event: KeyboardEvent<SVGGElement>) {
@@ -142,7 +159,9 @@ function Workstation({
       <rect x={-46} y={-128} width={92} height={112} rx={24} fill="#ecd3a6" stroke="#8b6b4a" strokeWidth={2} />
       <rect x={-41} y={-123} width={82} height={102} rx={20} fill="#f2dcb4" opacity={0.7} />
 
-      <OfficeAnimal animal={agent.animal} />
+      <Rising standing={standing}>
+        <OfficeAnimal animal={agent.animal} />
+      </Rising>
 
       {/* 책상 */}
       <path d="M-108,-8 L108,-8 L118,14 L-118,14 Z" fill="#d9a263" />
@@ -181,25 +200,39 @@ function Workstation({
 }
 
 /** 말풍선은 모든 책상을 그린 뒤 맨 위층에 따로 그려서 다른 책상에 가리지 않게 한다. */
-function StatusBubble({ agent, x, y, selected }: { agent: AgentMember; x: number; y: number; selected: boolean }) {
+function StatusBubble({
+  agent,
+  x,
+  y,
+  selected,
+  standing,
+}: {
+  agent: AgentMember;
+  x: number;
+  y: number;
+  selected: boolean;
+  standing: boolean;
+}) {
   const status = STATUS_COLORS[agent.status];
   return (
     <g transform={`translate(${x} ${y - 150})`} pointerEvents="none" aria-hidden="true">
-      <rect
-        x={-50}
-        y={-16}
-        width={100}
-        height={30}
-        rx={15}
-        fill="#ffffff"
-        stroke={selected ? "#f59e0b" : "#e5e7eb"}
-        strokeWidth={selected ? 3 : 1.5}
-      />
-      <path d="M-6,14 L0,22 L6,14 Z" fill="#ffffff" />
-      <circle cx={-34} cy={-1} r={5} fill={status.fill} className={agent.status === "working" ? "animate-pulse" : undefined} />
-      <text x={6} y={4} textAnchor="middle" fontSize={14} fontWeight={700} fill="#374151">
-        {agent.status_label}
-      </text>
+      <Rising standing={standing}>
+        <rect
+          x={-50}
+          y={-16}
+          width={100}
+          height={30}
+          rx={15}
+          fill="#ffffff"
+          stroke={selected ? "#f59e0b" : "#e5e7eb"}
+          strokeWidth={selected ? 3 : 1.5}
+        />
+        <path d="M-6,14 L0,22 L6,14 Z" fill="#ffffff" />
+        <circle cx={-34} cy={-1} r={5} fill={status.fill} className={agent.status === "working" ? "animate-pulse" : undefined} />
+        <text x={6} y={4} textAnchor="middle" fontSize={14} fontWeight={700} fill="#374151">
+          {agent.status_label}
+        </text>
+      </Rising>
     </g>
   );
 }
@@ -413,6 +446,7 @@ export function AgentOffice() {
                 x={SEATS[agent.seat].x}
                 y={SEATS[agent.seat].y}
                 selected={agent.agent_id === selected?.agent_id}
+                standing={agent.agent_id === selectedId}
                 onSelect={() => setSelectedId(agent.agent_id)}
               />
             ))}
@@ -423,6 +457,7 @@ export function AgentOffice() {
                 x={SEATS[agent.seat].x}
                 y={SEATS[agent.seat].y}
                 selected={agent.agent_id === selected?.agent_id}
+                standing={agent.agent_id === selectedId}
               />
             ))}
           </svg>

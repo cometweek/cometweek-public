@@ -4,6 +4,15 @@ export type AnimalKey = "squirrel" | "bear" | "rabbit" | "cat" | "fox" | "pengui
 
 const INK = "#40241a";
 
+type Pose = {
+  /** 눈웃음을 지으며 입을 벌린다. */
+  happy?: boolean;
+  /** 눈을 감는다. */
+  asleep?: boolean;
+  /** 노트북에 가리지 않고 몸이 다 보일 때 배까지 그린다. */
+  full?: boolean;
+};
+
 /** 좌우가 같은 부분은 오른쪽만 그리고 뒤집어서 왼쪽을 만든다. */
 function Mirrored({ children }: { children: ReactNode }) {
   return (
@@ -18,14 +27,32 @@ function outline(stroke: string) {
   return { stroke, strokeWidth: 8, strokeLinejoin: "round" as const, strokeLinecap: "round" as const };
 }
 
-function EyesAndCheeks({ y, cheek_x = 102, blush = "#ee8d7c" }: { y: number; cheek_x?: number; blush?: string }) {
+/** 감은 눈. 기분이 좋으면 위로, 자면 아래로 휜다. */
+function ClosedEye({ x, y, happy }: { x: number; y: number; happy?: boolean }) {
+  const [end, middle] = happy ? [y + 10, y - 30] : [y, y + 26];
+  return <path d={`M${x - 23},${end} Q${x},${middle} ${x + 23},${end}`} fill="none" {...outline(INK)} strokeWidth={11} />;
+}
+
+function EyesAndCheeks({
+  y,
+  cheek_x = 102,
+  blush = "#ee8d7c",
+  happy,
+  asleep,
+}: Pose & { y: number; cheek_x?: number; blush?: string }) {
   return (
     <>
       {[-1, 1].map((side) => (
         <g key={side}>
           <ellipse cx={side * cheek_x} cy={y + 43} rx={23} ry={16} fill={blush} opacity={0.75} />
-          <ellipse cx={side * 67} cy={y} rx={17} ry={23} fill={INK} />
-          <circle cx={side * 67 - 5} cy={y - 9} r={6.5} fill="#ffffff" />
+          {happy || asleep ? (
+            <ClosedEye x={side * 67} y={y} happy={happy} />
+          ) : (
+            <>
+              <ellipse cx={side * 67} cy={y} rx={17} ry={23} fill={INK} />
+              <circle cx={side * 67 - 5} cy={y - 9} r={6.5} fill="#ffffff" />
+            </>
+          )}
         </g>
       ))}
     </>
@@ -33,7 +60,15 @@ function EyesAndCheeks({ y, cheek_x = 102, blush = "#ee8d7c" }: { y: number; che
 }
 
 /** 코 밑의 ω 모양 입. y는 코 아래 끝이다. */
-function Mouth({ y, width = 33 }: { y: number; width?: number }) {
+function Mouth({ y, width = 33, happy }: { y: number; width?: number; happy?: boolean }) {
+  if (happy) {
+    return (
+      <>
+        <path d={`M-32,${y + 8} Q0,${y + 18} 32,${y + 8} Q29,${y + 54} 0,${y + 54} Q-29,${y + 54} -32,${y + 8} Z`} fill="#8f3b34" {...outline(INK)} strokeWidth={6.5} />
+        <path d={`M-17,${y + 43} Q0,${y + 28} 17,${y + 43} Q9,${y + 51} 0,${y + 51} Q-9,${y + 51} -17,${y + 43} Z`} fill="#f28b8b" />
+      </>
+    );
+  }
   return (
     <path
       d={`M0,${y} V${y + 14} M${-width},${y + 12} Q${-width * 0.55},${y + 34} 0,${y + 14} Q${width * 0.55},${y + 34} ${width},${y + 12}`}
@@ -45,13 +80,16 @@ function Mouth({ y, width = 33 }: { y: number; width?: number }) {
 }
 
 /** 노트북 양옆으로 팔이 보이는 몸통. */
-function Body({ fill, stroke }: { fill: string; stroke: string }) {
+function Body({ fill, stroke, belly }: { fill: string; stroke: string; belly?: string }) {
   return (
-    <path
-      d="M-100,-240 C-150,-195 -190,-135 -188,-95 C-186,-58 -165,-42 -140,-36 L140,-36 C165,-42 186,-58 188,-95 C190,-135 150,-195 100,-240 Z"
-      fill={fill}
-      {...outline(stroke)}
-    />
+    <>
+      <path
+        d="M-100,-240 C-150,-195 -190,-135 -188,-95 C-186,-58 -165,-42 -140,-36 L140,-36 C165,-42 186,-58 188,-95 C190,-135 150,-195 100,-240 Z"
+        fill={fill}
+        {...outline(stroke)}
+      />
+      {belly && <path d="M-92,-40 C-112,-130 -78,-215 0,-222 C78,-215 112,-130 92,-40 Z" fill={belly} />}
+    </>
   );
 }
 
@@ -73,11 +111,11 @@ function Head({ id, d, fill, stroke, children }: { id: string; d: string; fill: 
   );
 }
 
-function Bear() {
+function Bear(pose: Pose) {
   const line = outline("#5a2f1a");
   return (
     <>
-      <Body fill="#b27d45" stroke="#5a2f1a" />
+      <Body fill="#b27d45" stroke="#5a2f1a" belly={pose.full ? "#ecc48f" : undefined} />
       <Mirrored>
         <circle cx={121} cy={-460} r={50} fill="#b27d45" {...line} />
         <circle cx={118} cy={-456} r={28} fill="#7e5233" />
@@ -89,15 +127,15 @@ function Bear() {
         stroke="#5a2f1a"
       />
       <ellipse cx={0} cy={-296} rx={62} ry={53} fill="#ecc48f" />
-      <EyesAndCheeks y={-347} />
+      <EyesAndCheeks {...pose} y={-347} />
       <ellipse cx={0} cy={-322} rx={23} ry={15} fill={INK} />
       <ellipse cx={-6} cy={-328} rx={7} ry={3.5} fill="#ffffff" opacity={0.35} />
-      <Mouth y={-308} />
+      <Mouth happy={pose.happy} y={-308} />
     </>
   );
 }
 
-function Squirrel() {
+function Squirrel(pose: Pose) {
   const line = outline("#5f2c18");
   return (
     <>
@@ -116,7 +154,7 @@ function Squirrel() {
         fill="none"
         {...line}
       />
-      <Body fill="#bd6c43" stroke="#5f2c18" />
+      <Body fill="#bd6c43" stroke="#5f2c18" belly={pose.full ? "#f2c892" : undefined} />
       <Mirrored>
         <path d="M124,-425 C130,-490 112,-530 97,-534 C78,-526 62,-500 56,-476 Z" fill="#bd6c43" {...line} />
         <path d="M112,-440 C116,-485 105,-508 97,-512 C84,-502 76,-485 73,-468 Z" fill="#f0c794" />
@@ -136,15 +174,15 @@ function Squirrel() {
           <path d="M28,-500 H58 C56,-465 48,-443 36,-434 C29,-450 27,-475 28,-500 Z" fill="#8f4a2c" />
         </Mirrored>
       </Head>
-      <EyesAndCheeks y={-342} cheek_x={107} />
-      <path d="M-14,-281 Q0,-287 14,-281 Q14,-257 0,-257 Q-14,-257 -14,-281 Z" fill="#ffffff" {...line} strokeWidth={5} />
+      <EyesAndCheeks {...pose} y={-342} cheek_x={107} />
+      {!pose.happy && <path d="M-14,-281 Q0,-287 14,-281 Q14,-257 0,-257 Q-14,-257 -14,-281 Z" fill="#ffffff" {...line} strokeWidth={5} />}
       <ellipse cx={0} cy={-312} rx={18} ry={12} fill={INK} />
-      <Mouth y={-301} width={38} />
+      <Mouth happy={pose.happy} y={-301} width={38} />
     </>
   );
 }
 
-function Rabbit() {
+function Rabbit(pose: Pose) {
   const line = outline("#7b5138");
   return (
     <>
@@ -152,25 +190,25 @@ function Rabbit() {
         <path d="M80,-440 C135,-540 142,-640 106,-660 C60,-680 24,-590 27,-470 Z" fill="#fdf9f1" {...line} />
         <path d="M76,-468 C112,-545 116,-618 100,-632 C70,-640 44,-560 46,-478 Z" fill="#f6a9ae" />
       </Mirrored>
-      <Body fill="#fdf9f1" stroke="#7b5138" />
+      <Body fill="#fdf9f1" stroke="#7b5138" belly={pose.full ? "#f7ead9" : undefined} />
       <Head
         id="rabbit-head"
         d="M0,-485 C80,-485 125,-420 145,-340 C164,-290 150,-255 118,-238 C80,-216 40,-214 0,-214 C-40,-214 -80,-216 -118,-238 C-150,-255 -164,-290 -145,-340 C-125,-420 -80,-485 0,-485 Z"
         fill="#fdf9f1"
         stroke="#7b5138"
       />
-      <EyesAndCheeks y={-340} blush="#f4a0a6" />
+      <EyesAndCheeks {...pose} y={-340} blush="#f4a0a6" />
       <path d="M-15,-316 Q0,-322 15,-316 Q10,-303 0,-300 Q-10,-303 -15,-316 Z" fill="#ec8f98" />
-      <Mouth y={-300} />
+      <Mouth happy={pose.happy} y={-300} />
     </>
   );
 }
 
-function Cat() {
+function Cat(pose: Pose) {
   const line = outline("#3e3f47");
   return (
     <>
-      <Body fill="#8d9098" stroke="#3e3f47" />
+      <Body fill="#8d9098" stroke="#3e3f47" belly={pose.full ? "#e1e2e7" : undefined} />
       <Mirrored>
         <path d="M150,-385 C153,-460 146,-526 128,-530 C98,-524 66,-500 42,-474 Z" fill="#8d9098" {...line} />
         <path d="M132,-425 C134,-470 130,-497 122,-501 C104,-496 88,-482 76,-466 Z" fill="#f6a9a6" />
@@ -187,9 +225,9 @@ function Cat() {
         </Mirrored>
       </Head>
       <ellipse cx={0} cy={-285} rx={59} ry={42} fill="#e1e2e7" />
-      <EyesAndCheeks y={-338} cheek_x={98} blush="#f2a3a3" />
+      <EyesAndCheeks {...pose} y={-338} cheek_x={98} blush="#f2a3a3" />
       <ellipse cx={0} cy={-309} rx={14} ry={9} fill="#b5564c" />
-      <Mouth y={-300} width={31} />
+      <Mouth happy={pose.happy} y={-300} width={31} />
       <Mirrored>
         <path d="M126,-308 L180,-317 M126,-292 L176,-278" fill="none" {...line} strokeWidth={5.5} />
       </Mirrored>
@@ -197,7 +235,7 @@ function Cat() {
   );
 }
 
-function Fox() {
+function Fox(pose: Pose) {
   const line = outline("#6b2c14");
   return (
     <>
@@ -216,7 +254,7 @@ function Fox() {
         fill="none"
         {...line}
       />
-      <Body fill="#ea7430" stroke="#6b2c14" />
+      <Body fill="#ea7430" stroke="#6b2c14" belly={pose.full ? "#fcf0da" : undefined} />
       <Mirrored>
         <path d="M148,-385 C166,-465 160,-545 137,-558 C102,-550 62,-512 40,-474 Z" fill="#ea7430" />
         <path d="M157,-482 C158,-522 152,-549 137,-558 C112,-552 88,-534 70,-513 L92,-505 L104,-490 L136,-500 Z" fill="#6a3a26" />
@@ -237,14 +275,14 @@ function Fox() {
       <Mirrored>
         <ellipse cx={57} cy={-389} rx={14} ry={9} fill="#fcf0da" transform="rotate(18 57 -389)" />
       </Mirrored>
-      <EyesAndCheeks y={-339} blush="#f7a98f" />
+      <EyesAndCheeks {...pose} y={-339} blush="#f7a98f" />
       <ellipse cx={0} cy={-305} rx={20} ry={14} fill={INK} />
-      <Mouth y={-292} width={35} />
+      <Mouth happy={pose.happy} y={-292} width={35} />
     </>
   );
 }
 
-function Penguin() {
+function Penguin(pose: Pose) {
   const line = outline("#23242b");
   return (
     <>
@@ -267,15 +305,17 @@ function Penguin() {
           fill="#ffffff"
         />
       </Head>
-      <EyesAndCheeks y={-333} cheek_x={97} blush="#f3a3a5" />
+      <EyesAndCheeks {...pose} y={-333} cheek_x={97} blush="#f3a3a5" />
+      {pose.happy && <path d="M-34,-298 Q0,-290 34,-298 Q26,-246 0,-246 Q-26,-246 -34,-298 Z" fill="#c9562b" {...outline("#7a4a12")} strokeWidth={5} />}
       <path d="M-40,-301 Q0,-346 40,-301 Q0,-262 -40,-301 Z" fill="#d98a1e" {...outline("#7a4a12")} strokeWidth={5} />
       <path d="M-40,-301 Q0,-346 40,-301 Q0,-286 -40,-301 Z" fill="#f7b73c" {...outline("#7a4a12")} strokeWidth={5} />
     </>
   );
 }
 
-function Owl() {
+function Owl(pose: Pose) {
   const line = outline("#4d2c1e");
+  const closed = pose.happy || pose.asleep;
   return (
     <>
       <Body fill="#8b6149" stroke="#4d2c1e" />
@@ -295,22 +335,26 @@ function Owl() {
       </Head>
       <Mirrored>
         <circle cx={66} cy={-347} r={44} fill="#f3c56d" />
-        <circle cx={66} cy={-347} r={31} fill={INK} />
+        {!closed && <circle cx={66} cy={-347} r={31} fill={INK} />}
         <path
           d="M0,-358 C35,-420 75,-434 115,-424 C140,-432 153,-455 152,-482 L139,-475 C147,-487 146,-501 138,-507 C116,-480 45,-470 0,-358 Z"
           fill="#a5765a"
           {...line}
         />
       </Mirrored>
-      {[-66, 66].map((x) => (
-        <circle key={x} cx={x - 9} cy={-358} r={9} fill="#ffffff" />
-      ))}
+      {[-66, 66].map((x) =>
+        closed ? (
+          <ClosedEye key={x} x={x} y={-350} happy={pose.happy} />
+        ) : (
+          <circle key={x} cx={x - 9} cy={-358} r={9} fill="#ffffff" />
+        )
+      )}
       <path d="M0,-338 C20,-336 24,-314 14,-296 Q6,-282 0,-276 Q-6,-282 -14,-296 C-24,-314 -20,-336 0,-338 Z" fill="#eda93a" {...line} strokeWidth={5} />
     </>
   );
 }
 
-const ANIMALS: Record<AnimalKey, () => React.JSX.Element> = {
+const ANIMALS: Record<AnimalKey, (pose: Pose) => React.JSX.Element> = {
   squirrel: Squirrel,
   bear: Bear,
   rabbit: Rabbit,
@@ -326,6 +370,16 @@ export function OfficeAnimal({ animal }: { animal: AnimalKey }) {
   return (
     <g transform="scale(0.231)">
       <Animal />
+    </g>
+  );
+}
+
+/** 관리실 캐릭터를 작업장 캐릭터와 같은 크기로 그린다. 기준점은 몸 아래쪽 가운데다. */
+export function WorkplaceAnimal({ animal, happy, asleep }: { animal: AnimalKey; happy: boolean; asleep?: boolean }) {
+  const Animal = ANIMALS[animal];
+  return (
+    <g transform="translate(0 7) scale(0.31)">
+      <Animal happy={happy} asleep={asleep} full />
     </g>
   );
 }

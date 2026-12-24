@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type KeyboardEvent, type PointerEvent as ReactPointerEvent, type ReactNode } from "react";
-import { ChairButton } from "@/components/workplace-characters";
+import { ChairButton, getTextWidth } from "@/components/workplace-characters";
 import { PLAN, type EmoteKey, type InteractionKey, type Step } from "@/components/workplace-paths";
 
 type Point = { x: number; y: number };
@@ -175,7 +175,27 @@ function Bubble({ step, side, children }: { step: Step; side: 1 | -1; children: 
   );
 }
 
-export function EmoteBubble({ step, emote }: { step: Step; emote: EmoteKey }) {
+// 감정 말풍선이 떠 있는 시간.
+const EMOTE_DURATION_MS = 5_000;
+
+/** 감정 말풍선. 처음 나타난 때부터 5초 뒤에 사라진다. */
+export function EmoteBubble({
+  step,
+  emote,
+  visible,
+}: {
+  step: Step;
+  emote: EmoteKey;
+  /** 걸어가는 동안에는 숨긴다. 그동안에도 시간은 흐른다. */
+  visible: boolean;
+}) {
+  const [expired, setExpired] = useState(false);
+  useEffect(() => {
+    const timer = window.setTimeout(() => setExpired(true), EMOTE_DURATION_MS);
+    return () => window.clearTimeout(timer);
+  }, []);
+  if (expired || !visible) return null;
+
   const item = EMOTES.find((entry) => entry.emote === emote);
   // 오른쪽 끝에서는 말풍선이 잘리지 않게 왼쪽에 띄운다.
   return (
@@ -187,60 +207,115 @@ export function EmoteBubble({ step, emote }: { step: Step; emote: EmoteKey }) {
   );
 }
 
-/** 가까이 있는 두 캐릭터 위에 뜨는 "말 걸기 / 투닥거리기". */
-export function InteractionMenu({
-  me,
-  other,
-  other_name,
-  onChoose,
-}: {
-  me: Step;
-  other: Step;
-  other_name: string;
-  onChoose: (interaction: InteractionKey) => void;
-}) {
-  const x = clamp((me.x + other.x) / 2, 116, PLAN.width - 116);
-  const y = Math.max(Math.min(getHeadY(me), getHeadY(other)) - 42, 30);
+const SPEECH_SIZE = 15;
+const SPEECH_LINE_HEIGHT = 20;
+const SPEECH_MAX_WIDTH = 132;
+
+/** 말풍선 폭에 맞춰 줄을 나눈다. 띄어쓰기가 있으면 거기서 나눈다. */
+function wrapSpeech(text: string): string[] {
+  const lines: string[] = [];
+  let line = "";
+  for (const letter of text) {
+    if (line && getTextWidth(line + letter, SPEECH_SIZE) > SPEECH_MAX_WIDTH) {
+      const space = line.lastIndexOf(" ");
+      lines.push(space > 0 ? line.slice(0, space) : line);
+      line = space > 0 ? line.slice(space + 1) : "";
+    }
+    line = (line + letter).trimStart();
+  }
+  return [...lines, line];
+}
+
+const getSpeechHeight = (text: string) => wrapSpeech(text).length * SPEECH_LINE_HEIGHT + 14;
+
+/** 말을 건 사람 머리 위에 뜨는 말풍선. 상대와 반대쪽으로 조금 비켜서 띄운다. */
+export function SpeechBubble({ speaker, listener, text }: { speaker: Step; listener: Step; text: string }) {
+  const lines = wrapSpeech(text);
+  const width = Math.max(...lines.map((line) => getTextWidth(line, SPEECH_SIZE)), 24) + 26;
+  const height = getSpeechHeight(text);
+  const side = speaker.x <= listener.x ? -1 : 1;
+  const x = clamp(speaker.x + side * 34, width / 2 + 6, PLAN.width - width / 2 - 6);
+  // 이름표 위에 띄우고, 배치도 위쪽으로 잘리면 그만큼 내린다.
+  const bottom = Math.max(getHeadY(speaker) - 30, height + 6);
+  const tail = clamp(speaker.x - x, -width / 2 + 18, width / 2 - 18);
+
   return (
-    <g transform={`translate(${x} ${y})`} role="group" aria-label={`${other_name}에게`}>
-      <rect x={-108} y={-17} width={216} height={34} rx={17} fill="#fffaf0" stroke="#7c523a" strokeWidth={1.4} />
-      {INTERACTIONS.map(({ interaction, emoji, label }, index) => (
-        <ChairButton key={interaction} label={`${other_name}에게 ${label}`} onSelect={() => onChoose(interaction)}>
-          <rect x={index === 0 ? -104 : -14} y={-13} width={index === 0 ? 86 : 118} height={26} rx={13} fill="#f1e2c6" className="hover:fill-[#e3cda4]" />
-          <text x={index === 0 ? -61 : 45} y={5.5} textAnchor="middle" fontSize={15} fontWeight={700} fill="#3f2a18" pointerEvents="none">
-            {emoji} {label}
-          </text>
-        </ChairButton>
+    <g transform={`translate(${x} ${bottom})`} pointerEvents="none" role="img" aria-label={`말풍선: ${text}`}>
+      <rect x={-width / 2} y={-height} width={width} height={height} rx={14} fill="#ffffff" stroke="#7c523a" strokeWidth={1.6} />
+      <path d={`M${tail - 7},-1 L${tail},9 L${tail + 7},-1`} fill="#ffffff" stroke="#7c523a" strokeWidth={1.6} strokeLinejoin="round" />
+      {lines.map((line, index) => (
+        <text key={index} y={-height + 22 + index * SPEECH_LINE_HEIGHT} textAnchor="middle" fontSize={SPEECH_SIZE} fontWeight={600} fill="#3f2a18">
+          {line}
+        </text>
       ))}
     </g>
   );
 }
 
-function TalkDots() {
-  return [-11, 0, 11].map((x, index) => (
-    <circle key={x} cx={x} cy={0} r={3.8} fill="#7c523a" className="motion-safe:animate-pulse" style={{ animationDelay: `${index * 200}ms` }} />
-  ));
+/** 가까이 있는 두 캐릭터 위에 뜨는 "말 걸기 / 투닥거리기". 내가 하고 있는 것은 진하게 표시한다. */
+export function InteractionMenu({
+  me,
+  other,
+  other_name,
+  current,
+  speeches,
+  onChoose,
+}: {
+  me: Step;
+  other: Step;
+  other_name: string;
+  /** 내가 이 사람에게 하고 있는 것. */
+  current?: InteractionKey;
+  /** 두 사람 머리 위에 떠 있는 말풍선의 글. 가리지 않게 그 위로 비켜난다. */
+  speeches: string[];
+  onChoose: (interaction: InteractionKey, position: Point) => void;
+}) {
+  const x = clamp((me.x + other.x) / 2, 116, PLAN.width - 116);
+  const above = Math.min(getHeadY(me), getHeadY(other)) - 42 - Math.max(0, ...speeches.map(getSpeechHeight));
+  // 말풍선 위에 자리가 없으면 발밑에 띄운다.
+  const y = above >= 30 || speeches.length === 0 ? Math.max(above, 30) : Math.max(me.y, other.y) + 30;
+  return (
+    <g transform={`translate(${x} ${y})`} role="group" aria-label={`${other_name}에게`}>
+      <rect x={-108} y={-17} width={216} height={34} rx={17} fill="#fffaf0" stroke="#7c523a" strokeWidth={1.4} />
+      {INTERACTIONS.map(({ interaction, emoji, label }, index) => {
+        const active = interaction === current;
+        return (
+          <ChairButton
+            key={interaction}
+            label={`${other_name}에게 ${label}${active ? " (하는 중)" : ""}`}
+            onSelect={() => onChoose(interaction, { x, y })}
+          >
+            <rect
+              x={index === 0 ? -104 : -14}
+              y={-13}
+              width={index === 0 ? 86 : 118}
+              height={26}
+              rx={13}
+              fill={active ? "#304137" : "#f1e2c6"}
+              className={active ? undefined : "hover:fill-[#e3cda4]"}
+            />
+            <text
+              x={index === 0 ? -61 : 45}
+              y={5.5}
+              textAnchor="middle"
+              fontSize={15}
+              fontWeight={700}
+              fill={active ? "#fff4d6" : "#3f2a18"}
+              pointerEvents="none"
+            >
+              {emoji} {label}
+            </text>
+          </ChairButton>
+        );
+      })}
+    </g>
+  );
 }
 
-/** 두 캐릭터 사이의 효과. 말 걸기는 번갈아 뜨는 말풍선, 투닥거리기는 먼지 구름과 별이다. */
-export function InteractionEffect({ actor, target, interaction }: { actor: Step; target: Step; interaction: InteractionKey }) {
-  const [actorTurn, setActorTurn] = useState(true);
-  useEffect(() => {
-    const timer = window.setInterval(() => setActorTurn((turn) => !turn), 1_400);
-    return () => window.clearInterval(timer);
-  }, []);
-
-  if (interaction === "talk") {
-    const speaker = actorTurn ? actor : target;
-    const listener = actorTurn ? target : actor;
-    return (
-      <Bubble key={actorTurn ? "actor" : "target"} step={speaker} side={speaker.x <= listener.x ? -1 : 1}>
-        <TalkDots />
-      </Bubble>
-    );
-  }
-  const x = (actor.x + target.x) / 2;
-  const y = (actor.y + target.y) / 2 - 42;
+/** 투닥거리는 먼지 구름과 별. 맞는 사람 쪽에 가깝게 그린다. */
+export function TussleEffect({ actor, target }: { actor: Step; target: Step }) {
+  const x = actor.x + (target.x - actor.x) * 0.62;
+  const y = actor.y + (target.y - actor.y) * 0.62 - 42;
   return (
     <g transform={`translate(${x} ${y})`} pointerEvents="none">
       <g className="motion-safe:animate-pulse" fill="#fff7e6" stroke="#b9a58a" strokeWidth={1.4} opacity={0.92}>

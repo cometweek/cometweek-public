@@ -12,6 +12,7 @@ import {
   type CharacterAct,
   type CharacterKey,
 } from "@/components/workplace-characters";
+import { WorkplaceCharacterPicker } from "@/components/workplace-character-picker";
 import { WorkplaceChat } from "@/components/workplace-chat";
 import {
   Building,
@@ -29,12 +30,13 @@ import {
   CharacterHandle,
   EmoteBubble,
   EmoteMenu,
-  InteractionEffect,
   InteractionMenu,
+  SpeechBubble,
+  TussleEffect,
   useDismiss,
 } from "@/components/workplace-interactions";
 import { isPantry, Lobby, type LobbyKey } from "@/components/workplace-lobby";
-import { getRugColors, PersonalOffice, type RoleKey } from "@/components/workplace-offices";
+import { getRugColors, PersonalOffice, ROLE_LABELS, type RoleKey } from "@/components/workplace-offices";
 import {
   getGuestSeat,
   getHostSeat,
@@ -106,9 +108,11 @@ async function sendLeave(accessToken: string | null, isLogout: boolean) {
 type SaveBody =
   | Place
   | { role: RoleKey }
+  | { character: CharacterKey }
   | { agent_name: string }
   | { emote: EmoteKey }
-  | { interaction: InteractionKey; target_member_id: string };
+  | { interaction: InteractionKey; target_member_id: string; interaction_text: string | null }
+  | { target_member_id: string };
 
 /** 주기적으로 접속 신호를 보내면서 모두의 상태를 받아온다. */
 function useWorkplace() {
@@ -209,7 +213,7 @@ function useWorkplace() {
           current && {
             ...current,
             members: current.members.map((member) =>
-              member.member_id === current.my_member_id ? { ...member, ...place, interaction: null } : member
+              member.member_id === current.my_member_id ? { ...member, ...place } : member
             ),
           }
         );
@@ -219,15 +223,20 @@ function useWorkplace() {
     [save]
   );
   const changeRole = useCallback((role: RoleKey) => save("/workplace/role", { role }), [save]);
+  const changeCharacter = useCallback((character: CharacterKey) => save("/workplace/character", { character }), [save]);
   const changeName = useCallback((agent_name: string) => save("/workplace/agent-name", { agent_name }), [save]);
   const showEmote = useCallback((emote: EmoteKey) => save("/workplace/emote", { emote }), [save]);
   const interact = useCallback(
-    (interaction: InteractionKey, target_member_id: string) =>
-      save("/workplace/interaction", { interaction, target_member_id }),
+    (interaction: InteractionKey, target_member_id: string, interaction_text: string | null) =>
+      save("/workplace/interaction", { interaction, target_member_id, interaction_text }),
+    [save]
+  );
+  const stopInteraction = useCallback(
+    (target_member_id: string) => save("/workplace/interaction/stop", { target_member_id }),
     [save]
   );
 
-  return { data, error, moveTo, changeRole, changeName, showEmote, interact };
+  return { data, error, moveTo, changeRole, changeCharacter, changeName, showEmote, interact, stopInteraction };
 }
 
 const WALK_SPEED = 260;
@@ -296,7 +305,7 @@ function WalkingMember({
   );
 }
 
-const ROLES: RoleKey[] = ["DEV", "DBA", "AA", "FE"];
+const ROLES: RoleKey[] = ["AA", "DBA", "DEV", "FE"];
 
 /** 내 명패 아래에 뜨는 역할 고르기. 바깥을 누르거나 Esc를 누르면 닫힌다. */
 function RoleMenu({ current, onChoose, onClose }: { current: RoleKey; onChoose: (role: RoleKey) => void; onClose: () => void }) {
@@ -304,31 +313,32 @@ function RoleMenu({ current, onChoose, onClose }: { current: RoleKey; onChoose: 
 
   return (
     <g ref={menuRef} transform="translate(178 214)" role="group" aria-label="역할 고르기">
-      <path d="M12,-15 L18,-21 L24,-15 Z" fill="#fffaf0" />
-      <rect x={-86} y={-15.5} width={172} height={31} rx={10} fill="#fffaf0" stroke="#7c523a" strokeWidth={1.2} />
+      <path d="M36,-15 L42,-21 L48,-15 Z" fill="#fffaf0" />
+      <rect x={-112} y={-15.5} width={224} height={31} rx={10} fill="#fffaf0" stroke="#7c523a" strokeWidth={1.2} />
       {ROLES.map((role, index) => {
         const selected = role === current;
+        const label = ROLE_LABELS[role];
         return (
-          <ChairButton key={role} label={selected ? `${role} (지금 역할)` : `${role} 역할로 바꾸기`} onSelect={() => onChoose(role)}>
+          <ChairButton key={role} label={selected ? `${label} (지금 역할)` : `${label} 역할로 바꾸기`} onSelect={() => onChoose(role)}>
             <rect
-              x={-81 + index * 41}
+              x={-107 + index * 54}
               y={-10.5}
-              width={39}
+              width={52}
               height={21}
               rx={8}
               fill={selected ? "#304137" : "#f1e2c6"}
               className={selected ? undefined : "hover:fill-[#e3cda4]"}
             />
             <text
-              x={-61.5 + index * 41}
-              y={4.6}
+              x={-81 + index * 54}
+              y={4.3}
               textAnchor="middle"
-              fontSize={13}
+              fontSize={12}
               fontWeight={700}
               fill={selected ? "#fff4d6" : "#3f2a18"}
               pointerEvents="none"
             >
-              {role}
+              {label}
             </text>
           </ChairButton>
         );
@@ -378,6 +388,50 @@ function NameEditor({ room, name, onSave, onClose }: { room: number; name: strin
   );
 }
 
+type TalkDraft = Point & { target_member_id: string; target_name: string; text: string };
+
+/** 말풍선에 넣을 짧은 글 적기. */
+function TalkEditor({ draft, onSave, onClose }: { draft: TalkDraft; onSave: (text: string) => void; onClose: () => void }) {
+  const formRef = useDismiss<HTMLFormElement>(onClose);
+  const [value, setValue] = useState(draft.text);
+
+  function handleSubmit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    const text = value.trim();
+    if (!text) return;
+    onSave(text);
+    onClose();
+  }
+
+  return (
+    <form
+      ref={formRef}
+      onSubmit={handleSubmit}
+      aria-label={`${draft.target_name}에게 말 걸기`}
+      className="absolute z-10 flex -translate-x-1/2 -translate-y-1/2 gap-1.5 rounded-lg border bg-card p-1.5 shadow-lg"
+      style={{
+        left: `clamp(9.5rem, ${(draft.x / PLAN.width) * 100}%, calc(100% - 9.5rem))`,
+        top: `${(draft.y / PLAN.height) * 100}%`,
+      }}
+    >
+      <Input
+        autoFocus
+        aria-label="말풍선에 넣을 글"
+        placeholder="할 말 (30자까지)"
+        value={value}
+        maxLength={30}
+        required
+        onFocus={(event) => event.target.select()}
+        onChange={(event) => setValue(event.target.value)}
+        className="h-8 w-56"
+      />
+      <Button type="submit" size="sm" className="h-8">
+        말하기
+      </Button>
+    </form>
+  );
+}
+
 function MemberRoom({
   member,
   at_desk,
@@ -421,7 +475,7 @@ function MemberRoom({
           character={sitter?.character}
           act={sitter?.act}
           dimmed={!host_visitor && member.presence === "offline"}
-          nameplate={member}
+          nameplate={{ agent_name: member.agent_name, role: ROLE_LABELS[member.role] }}
           chair_label={is_mine ? undefined : `${member.agent_name}의 빈 의자에 앉기`}
           onSelectChair={onSelectDesk}
           onSelectName={is_mine ? onEditName : undefined}
@@ -513,7 +567,9 @@ function WorkplaceScene({
   onEditName,
   onChangeRole,
   onEmote,
-  onInteract,
+  onTalk,
+  onTussle,
+  onStopInteraction,
   onOpenChat,
 }: {
   members: WorkplaceMember[];
@@ -522,7 +578,9 @@ function WorkplaceScene({
   onEditName: () => void;
   onChangeRole: (role: RoleKey) => void;
   onEmote: (emote: EmoteKey) => void;
-  onInteract: (interaction: InteractionKey, targetMemberId: string) => void;
+  onTalk: (draft: TalkDraft) => void;
+  onTussle: (targetMemberId: string) => void;
+  onStopInteraction: (targetMemberId: string) => void;
   onOpenChat: () => void;
 }) {
   // 화면에서 캐릭터가 실제로 도착해 있는 곳. 서버의 자리와 다르면 걸어가는 중이다.
@@ -606,20 +664,30 @@ function WorkplaceScene({
     if (!actor.interaction || !target || target.presence === "offline" || !isSettled(actor) || !isSettled(target)) return [];
     const [actorStep, targetStep] = [getMemberStep(actor), getMemberStep(target)];
     if (getDistance(actorStep, targetStep) > NEAR_DISTANCE) return [];
-    return [{ actor, target, actorStep, targetStep, interaction: actor.interaction.interaction }];
+    return [{ actor, actorStep, targetStep, ...actor.interaction }];
   });
+  // 말을 걸거나 투닥거리는 사람만 움직인다. 상대는 가만히 있는다.
   const getAct = (member: WorkplaceMember): CharacterAct | undefined => {
-    const found = interactions.find(({ actor, target }) => actor === member || target === member);
-    if (!found) return undefined;
-    const [mine, other] = found.actor === member ? [found.actorStep, found.targetStep] : [found.targetStep, found.actorStep];
-    return { interaction: found.interaction, direction: mine.x <= other.x ? 1 : -1 };
+    const found = interactions.find(({ actor }) => actor === member);
+    return found && { interaction: found.interaction, direction: found.actorStep.x <= found.targetStep.x ? 1 : -1 };
   };
+  const getSpeech = (member: WorkplaceMember) => interactions.find(({ actor }) => actor === member)?.interaction_text ?? [];
+
+  // 내가 하던 상호작용은 상대가 나가거나 거리를 벗어나면 끝낸다. 걸어가는 중에는 도착할 때까지 기다린다.
+  const myTarget = members.find((member) => member.member_id === me?.interaction?.target_member_id);
+  const lostTargetId =
+    me && myTarget && isSettled(me) && isSettled(myTarget) && !interactions.some(({ actor }) => actor === me)
+      ? myTarget.member_id
+      : undefined;
+  useEffect(() => {
+    if (lostTargetId) onStopInteraction(lostTargetId);
+  }, [lostTargetId, onStopInteraction]);
 
   const myStep = me && isSettled(me) ? getMemberStep(me) : undefined;
   const neighbor =
-    me && myStep && !getAct(me)
+    me && myStep
       ? members
-          .filter((member) => !isMe(member) && member.presence !== "offline" && isSettled(member) && !getAct(member))
+          .filter((member) => !isMe(member) && member.presence !== "offline" && isSettled(member))
           .map((member) => ({ member, step: getMemberStep(member) }))
           .filter(({ step }) => getDistance(step, myStep) <= NEAR_DISTANCE)
           .sort((first, second) => getDistance(first.step, myStep) - getDistance(second.step, myStep))[0]
@@ -750,12 +818,21 @@ function WorkplaceScene({
       ))}
       {me && dragPoint && <FreeMember member={me} step={dragPoint} lifted />}
 
-      {interactions.map(({ actor, actorStep, targetStep, interaction }) => (
-        <InteractionEffect key={`${actor.member_id}-${interaction}`} actor={actorStep} target={targetStep} interaction={interaction} />
-      ))}
+      {interactions.map(({ actor, actorStep, targetStep, interaction_text }) =>
+        interaction_text ? (
+          <SpeechBubble key={actor.member_id} speaker={actorStep} listener={targetStep} text={interaction_text} />
+        ) : (
+          <TussleEffect key={actor.member_id} actor={actorStep} target={targetStep} />
+        )
+      )}
       {members.map((member) =>
-        member.emote && isSettled(member) ? (
-          <EmoteBubble key={`${member.member_id}-${member.emote}`} step={getMemberStep(member)} emote={member.emote} />
+        member.emote ? (
+          <EmoteBubble
+            key={`${member.member_id}-${member.emote_at}`}
+            step={getMemberStep(member)}
+            emote={member.emote}
+            visible={isSettled(member)}
+          />
         ) : null
       )}
 
@@ -772,12 +849,21 @@ function WorkplaceScene({
           onCancel={() => setDragPoint(null)}
         />
       )}
-      {myStep && neighbor && !choosingEmote && (
+      {me && myStep && neighbor && !choosingEmote && (
         <InteractionMenu
           me={myStep}
           other={neighbor.step}
           other_name={neighbor.member.agent_name}
-          onChoose={(interaction) => onInteract(interaction, neighbor.member.member_id)}
+          current={me.interaction?.target_member_id === neighbor.member.member_id ? me.interaction.interaction : undefined}
+          speeches={[me, neighbor.member].flatMap(getSpeech)}
+          onChoose={(interaction, position) => {
+            const { member_id, agent_name } = neighbor.member;
+            if (interaction === "talk") {
+              onTalk({ ...position, target_member_id: member_id, target_name: agent_name, text: me.interaction?.interaction_text ?? "" });
+            } else {
+              onTussle(member_id);
+            }
+          }}
         />
       )}
       {myStep && choosingEmote && (
@@ -798,9 +884,12 @@ export function TeamWorkplace() {
   const isAdmin = useAppStore((state) => state.isAdmin);
   const logout = useAppStore((state) => state.logout);
   const logoutAllWindows = useAppStore((state) => state.logoutAllWindows);
-  const { data, error, moveTo, changeRole, changeName, showEmote, interact } = useWorkplace();
+  const { data, error, moveTo, changeRole, changeCharacter, changeName, showEmote, interact, stopInteraction } =
+    useWorkplace();
   const [editingName, setEditingName] = useState(false);
   const closeNameEditor = useCallback(() => setEditingName(false), []);
+  const [talkDraft, setTalkDraft] = useState<TalkDraft | null>(null);
+  const closeTalkEditor = useCallback(() => setTalkDraft(null), []);
   const [chatOpen, setChatOpen] = useState(false);
 
   // 한 번 불러온 뒤의 일시적인 끊김은 화면을 유지하고 아래쪽에 알린다.
@@ -823,6 +912,8 @@ export function TeamWorkplace() {
   // 배치도에 없는 방 번호는 그리지 않는다.
   const members = data.members.filter((member) => member.room in ROOMS);
   const me = members.find((member) => member.member_id === data.my_member_id);
+  // 채팅은 회의실에 앉아 있는 동안에만 쓴다.
+  const showsChat = chatOpen && me?.location === "meeting";
   const onlineCount = members.filter((member) => member.presence !== "offline").length;
 
   return (
@@ -862,9 +953,18 @@ export function TeamWorkplace() {
             onEditName={() => setEditingName(true)}
             onChangeRole={changeRole}
             onEmote={showEmote}
-            onInteract={interact}
+            onTalk={setTalkDraft}
+            onTussle={(targetMemberId) => interact("tussle", targetMemberId, null)}
+            onStopInteraction={stopInteraction}
             onOpenChat={() => setChatOpen(true)}
           />
+          {talkDraft && (
+            <TalkEditor
+              draft={talkDraft}
+              onSave={(text) => interact("talk", talkDraft.target_member_id, text)}
+              onClose={closeTalkEditor}
+            />
+          )}
           {me && editingName && (
             <NameEditor room={me.room} name={me.agent_name} onSave={changeName} onClose={closeNameEditor} />
           )}
@@ -887,8 +987,11 @@ export function TeamWorkplace() {
           </ul>
         </footer>
 
-        {/* 채팅은 회의실에 앉아 있는 동안에만 쓴다. */}
-        {chatOpen && me?.location === "meeting" && <WorkplaceChat onClose={() => setChatOpen(false)} />}
+        {/* 캐릭터 고르기는 항상 있고, 채팅을 열면 왼쪽 절반을 내준다. */}
+        <div className={cn("grid gap-2", showsChat && "md:grid-cols-2")}>
+          {showsChat && <WorkplaceChat onClose={() => setChatOpen(false)} />}
+          {me && <WorkplaceCharacterPicker current={me.character} half={showsChat} onChoose={changeCharacter} />}
+        </div>
       </div>
     </section>
   );

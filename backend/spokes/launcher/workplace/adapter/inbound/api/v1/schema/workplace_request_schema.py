@@ -2,7 +2,7 @@ from typing import Annotated
 
 from pydantic import BaseModel, Field, StringConstraints, model_validator
 
-from .workplace_response_schema import EmoteKey, InteractionKey, LocationKey, RoleKey
+from .workplace_response_schema import CharacterKey, EmoteKey, InteractionKey, LocationKey, RoleKey
 
 
 class HeartbeatRequest(BaseModel):
@@ -37,10 +37,28 @@ class EmoteRequest(BaseModel):
 class InteractionRequest(BaseModel):
     interaction: InteractionKey
     target_member_id: str
+    # 말 걸기 말풍선에 적은 글
+    interaction_text: Annotated[
+        str | None, StringConstraints(strip_whitespace=True, min_length=1, max_length=30)
+    ] = None
+
+    @model_validator(mode="after")
+    def check_interaction_text(self) -> "InteractionRequest":
+        if (self.interaction == "talk") != (self.interaction_text is not None):
+            raise ValueError("말을 걸 때만 말풍선에 넣을 글이 필요합니다.")
+        return self
+
+
+class InteractionStopRequest(BaseModel):
+    target_member_id: str
 
 
 class RoleRequest(BaseModel):
     role: RoleKey
+
+
+class CharacterRequest(BaseModel):
+    character: CharacterKey
 
 
 class ChatRequest(BaseModel):

@@ -26,8 +26,8 @@ class WorkplaceRepository:
             response = (
                 client.table("workplace_members")
                 .select(
-                    "member_id, email, agent_name, role, location, position_x, position_y, is_away, last_seen_at, "
-                    "emote, emote_at, interaction, interaction_with, interaction_at"
+                    "member_id, email, agent_name, character, role, location, position_x, position_y, is_away, "
+                    "last_seen_at, emote, emote_at, interaction, interaction_with, interaction_text"
                 )
                 .execute()
             )

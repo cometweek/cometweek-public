@@ -25,7 +25,8 @@ export type WorkplaceMember = Place & {
   room: number;
   presence: "online" | "offline" | "meeting" | "away";
   emote: EmoteKey | null;
-  interaction: { interaction: InteractionKey; target_member_id: string } | null;
+  emote_at: string | null;
+  interaction: { interaction: InteractionKey; target_member_id: string; interaction_text: string | null } | null;
 };
 
 // 건물 평면도. 한가운데 회의실이 양옆 프로젝트실 네 곳, 위쪽 유배지와 벽을 맞대고 문으로만 이어진다.

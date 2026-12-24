@@ -12,10 +12,12 @@ except ImportError:
 
 from ..schema.workplace_request_schema import (
     AgentNameRequest,
+    CharacterRequest,
     ChatRequest,
     EmoteRequest,
     HeartbeatRequest,
     InteractionRequest,
+    InteractionStopRequest,
     LeaveRequest,
     LocationRequest,
     RoleRequest,
@@ -60,6 +62,11 @@ def change_role(data: RoleRequest, user: CurrentUser) -> WorkplaceResponse:
     return _respond(lambda: WorkplaceService().change_role(user.email, user.access_token, data.role))
 
 
+@router.post("/character")
+def change_character(data: CharacterRequest, user: CurrentUser) -> WorkplaceResponse:
+    return _respond(lambda: WorkplaceService().change_character(user.email, user.access_token, data.character))
+
+
 @router.post("/agent-name")
 def change_agent_name(data: AgentNameRequest, user: CurrentUser) -> WorkplaceResponse:
     return _respond(lambda: WorkplaceService().change_agent_name(user.email, user.access_token, data.agent_name))
@@ -73,8 +80,15 @@ def show_emote(data: EmoteRequest, user: CurrentUser) -> WorkplaceResponse:
 @router.post("/interaction")
 def interact(data: InteractionRequest, user: CurrentUser) -> WorkplaceResponse:
     return _respond(lambda: (
-        WorkplaceService().interact(user.email, user.access_token, data.interaction, data.target_member_id)
+        WorkplaceService().interact(
+            user.email, user.access_token, data.interaction, data.target_member_id, data.interaction_text
+        )
     ))
+
+
+@router.post("/interaction/stop")
+def stop_interaction(data: InteractionStopRequest, user: CurrentUser) -> WorkplaceResponse:
+    return _respond(lambda: WorkplaceService().stop_interaction(user.email, user.access_token, data.target_member_id))
 
 
 @router.get("/chat")

@@ -1,9 +1,11 @@
 "use client";
 
-import { useCallback, useEffect, useRef, useState, type FormEvent } from "react";
+import { useCallback, useEffect, useLayoutEffect, useRef, useState, type FormEvent, type KeyboardEvent, type PointerEvent } from "react";
 import { MessagesSquare, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { CharacterPortrait, type CharacterKey } from "@/components/workplace-characters";
+import { ROLE_LABELS, type RoleKey } from "@/components/workplace-offices";
 import { buildApiUrl } from "@/lib/api";
 import { cn } from "@/lib/utils";
 import { useAppStore } from "@/store/app-store";
@@ -11,6 +13,8 @@ import { useAppStore } from "@/store/app-store";
 type ChatMessage = {
   message_id: number;
   member_name: string;
+  character: CharacterKey | null;
+  role: RoleKey | null;
   content: string;
   created_at: string;
   is_mine: boolean;
@@ -20,6 +24,53 @@ type ChatResponse = { messages: ChatMessage[] };
 
 const POLL_INTERVAL_MS = 3_000;
 
+// 대화 목록의 높이(px).
+const LIST_HEIGHT = { min: 120, initial: 288, max: 800, step: 40 };
+
+/** 채팅창 위쪽 손잡이. 위아래로 끌거나 화살표 키를 눌러 높이를 바꾼다. */
+function ResizeHandle({ height, onResize }: { height: number; onResize: (height: number) => void }) {
+  const dragRef = useRef<{ clientY: number; height: number } | null>(null);
+
+  const resize = (next: number) => onResize(Math.round(Math.min(Math.max(next, LIST_HEIGHT.min), LIST_HEIGHT.max)));
+
+  function handlePointerDown(event: PointerEvent<HTMLDivElement>) {
+    event.currentTarget.setPointerCapture(event.pointerId);
+    dragRef.current = { clientY: event.clientY, height };
+  }
+  function handlePointerMove(event: PointerEvent<HTMLDivElement>) {
+    if (dragRef.current) resize(dragRef.current.height + dragRef.current.clientY - event.clientY);
+  }
+  function handleKeyDown(event: KeyboardEvent<HTMLDivElement>) {
+    if (event.key !== "ArrowUp" && event.key !== "ArrowDown") return;
+    event.preventDefault();
+    resize(height + (event.key === "ArrowUp" ? LIST_HEIGHT.step : -LIST_HEIGHT.step));
+  }
+  const endDrag = () => {
+    dragRef.current = null;
+  };
+
+  return (
+    <div
+      role="separator"
+      aria-orientation="horizontal"
+      aria-label="팀 채팅 높이 조절"
+      aria-valuenow={height}
+      aria-valuemin={LIST_HEIGHT.min}
+      aria-valuemax={LIST_HEIGHT.max}
+      tabIndex={0}
+      title="위아래로 끌어서 높이 조절"
+      onPointerDown={handlePointerDown}
+      onPointerMove={handlePointerMove}
+      onPointerUp={endDrag}
+      onPointerCancel={endDrag}
+      onKeyDown={handleKeyDown}
+      className="group flex h-4 cursor-ns-resize touch-none items-center justify-center rounded-t-2xl outline-none focus-visible:ring-3 focus-visible:ring-ring/50"
+    >
+      <span className="h-1 w-12 rounded-full bg-muted-foreground/40 group-hover:bg-muted-foreground" />
+    </div>
+  );
+}
+
 /** 회의실에 앉은 사람이 여는 팀 채팅. 열려 있는 동안 3초마다 새 메시지를 받아온다. */
 export function WorkplaceChat({ onClose }: { onClose: () => void }) {
   const accessToken = useAppStore((state) => state.accessToken);
@@ -28,9 +79,11 @@ export function WorkplaceChat({ onClose }: { onClose: () => void }) {
   const [error, setError] = useState<string | null>(null);
   const [draft, setDraft] = useState("");
   const [sending, setSending] = useState(false);
+  const [listHeight, setListHeight] = useState(LIST_HEIGHT.initial);
   const lastRequestRef = useRef(0);
   const panelRef = useRef<HTMLElement>(null);
   const listRef = useRef<HTMLUListElement>(null);
+  const bottomRef = useRef<number | null>(null);
 
   const request = useCallback(
     async (content?: string) => {
@@ -74,10 +127,21 @@ export function WorkplaceChat({ onClose }: { onClose: () => void }) {
     };
   }, [request]);
 
+  // 높이가 바뀌어도 채팅창 아래쪽 끝은 화면의 같은 곳에 둔다. 그래야 위쪽 손잡이가 마우스를 따라간다.
+  function handleResize(height: number) {
+    bottomRef.current = panelRef.current?.getBoundingClientRect().bottom ?? null;
+    setListHeight(height);
+  }
+  useLayoutEffect(() => {
+    if (bottomRef.current === null || !panelRef.current) return;
+    window.scrollBy({ top: panelRef.current.getBoundingClientRect().bottom - bottomRef.current, behavior: "instant" });
+    bottomRef.current = null;
+  }, [listHeight]);
+
   const lastMessageId = messages?.at(-1)?.message_id;
   useEffect(() => {
     listRef.current?.scrollTo({ top: listRef.current.scrollHeight });
-  }, [lastMessageId]);
+  }, [lastMessageId, listHeight]);
 
   async function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -90,8 +154,9 @@ export function WorkplaceChat({ onClose }: { onClose: () => void }) {
   }
 
   return (
-    <section ref={panelRef} aria-label="팀 채팅" className="flex flex-col rounded-2xl border border-border bg-card text-card-foreground">
-      <header className="flex items-center justify-between border-b border-border px-4 py-2">
+    <section ref={panelRef} aria-label="팀 채팅" className="flex flex-col self-start rounded-2xl border border-border bg-card text-card-foreground">
+      <ResizeHandle height={listHeight} onResize={handleResize} />
+      <header className="flex items-center justify-between border-b border-border px-4 pb-2">
         <h2 className="flex items-center gap-2 text-sm font-bold">
           <MessagesSquare className="size-4" aria-hidden="true" />팀 채팅
         </h2>
@@ -100,29 +165,35 @@ export function WorkplaceChat({ onClose }: { onClose: () => void }) {
         </Button>
       </header>
 
-      <ul ref={listRef} aria-live="polite" className="flex h-72 flex-col gap-3 overflow-y-auto p-4">
+      <ul ref={listRef} aria-live="polite" style={{ height: listHeight }} className="flex flex-col gap-3 overflow-y-auto p-4">
         {messages?.length === 0 && (
           <li className="m-auto text-sm text-muted-foreground">아직 대화가 없습니다. 첫 메시지를 남겨 보세요.</li>
         )}
         {messages?.map((message) => (
-          <li key={message.message_id} className={cn("flex max-w-[75%] flex-col gap-1", message.is_mine && "items-end self-end")}>
-            <span className="text-xs text-muted-foreground">
-              {message.member_name} ·{" "}
-              {new Date(message.created_at).toLocaleString("ko-KR", {
-                month: "numeric",
-                day: "numeric",
-                hour: "numeric",
-                minute: "2-digit",
-              })}
-            </span>
-            <p
-              className={cn(
-                "w-fit rounded-2xl px-3 py-2 text-sm break-words whitespace-pre-wrap [overflow-wrap:anywhere]",
-                message.is_mine ? "bg-emerald-700 text-white" : "bg-muted"
-              )}
-            >
-              {message.content}
-            </p>
+          <li key={message.message_id} className={cn("flex max-w-[85%] gap-2", message.is_mine && "flex-row-reverse self-end")}>
+            {message.character && (
+              <CharacterPortrait character={message.character} className="size-12 shrink-0 rounded-xl bg-muted/60 p-0.5" />
+            )}
+            <div className={cn("flex min-w-0 flex-col gap-1", message.is_mine && "items-end")}>
+              <span className="text-xs text-muted-foreground">
+                {message.member_name}
+                {message.role && ` · ${ROLE_LABELS[message.role]}`} ·{" "}
+                {new Date(message.created_at).toLocaleString("ko-KR", {
+                  month: "numeric",
+                  day: "numeric",
+                  hour: "numeric",
+                  minute: "2-digit",
+                })}
+              </span>
+              <p
+                className={cn(
+                  "w-fit rounded-2xl px-3 py-2 text-sm break-words whitespace-pre-wrap [overflow-wrap:anywhere]",
+                  message.is_mine ? "bg-emerald-700 text-white" : "bg-muted"
+                )}
+              >
+                {message.content}
+              </p>
+            </div>
           </li>
         ))}
       </ul>

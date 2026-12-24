@@ -1,6 +1,7 @@
 from datetime import datetime, timedelta, timezone
 
 from ...adapter.inbound.api.v1.schema.workplace_response_schema import (
+    CharacterKey,
     ChatMessage,
     ChatResponse,
     EmoteKey,
@@ -17,12 +18,12 @@ from ...adapter.outbound.repositories.supabase_workplace_repository import Workp
 
 WORKPLACE_NAME = "작업장"
 
-# 이름(팀 채팅에 쓴다), 캐릭터, 방 이름. 목록 순서가 방 번호다. 역할은 각자 골라서 DB에 저장한다.
+# 이름(팀 채팅에 쓴다), 방 이름. 목록 순서가 방 번호다. 캐릭터와 역할은 각자 골라서 DB에 저장한다.
 MEMBERS = [
-    ("member_01", "김경식", "hamster", "경식 프로젝트실"),
-    ("member_02", "이강산", "koala", "강산 프로젝트실"),
-    ("member_03", "서민빈", "duck", "민빈 프로젝트실"),
-    ("member_04", "이주은", "dog", "주은 프로젝트실"),
+    ("member_01", "김경식", "경식 프로젝트실"),
+    ("member_02", "이강산", "강산 프로젝트실"),
+    ("member_03", "서민빈", "민빈 프로젝트실"),
+    ("member_04", "이주은", "주은 프로젝트실"),
 ]
 
 # 화면은 보일 때 5초, 가려졌을 때 15초마다 신호를 보낸다. 가려진 창은 브라우저가 1분에 한 번으로 늦추므로 그보다 길게 잡는다.
@@ -31,8 +32,11 @@ ONLINE_WINDOW = timedelta(seconds=90)
 # 창을 닫은 사람을 접속 중으로 두는 시간. 새로고침이거나 다른 창이 열려 있으면 다음 신호가 와서 자리가 유지된다.
 CLOSE_GRACE = timedelta(seconds=12)
 
-# 감정과 상호작용을 보여주는 시간. 다른 사람 화면이 5초마다 갱신되므로 그보다 길게 잡는다.
-EFFECT_WINDOW = timedelta(seconds=9)
+# 감정을 내려주는 시간. 다른 사람 화면이 5초마다 갱신되므로 그보다 길게 잡는다. 받은 화면이 5초 뒤에 지운다.
+EMOTE_WINDOW = timedelta(seconds=9)
+
+# 상호작용이 없는 상태.
+NO_INTERACTION = {"interaction": None, "interaction_with": None, "interaction_text": None}
 
 # 한 명만 앉을 수 있는 자리: 소파, 방마다 있는 보조 의자(guest), 주인이 비운 의자(host).
 SINGLE_SEATS = {f"{kind}_{number}" for kind in ("sofa", "guest", "host") for number in range(1, 5)}
@@ -62,7 +66,7 @@ class WorkplaceService:
         rows, my_row = self._find_rows(email, access_token)
         state: dict = {"is_away": is_away}
         if not self._is_online(my_row):
-            state["location"] = "office"
+            state |= {"location": "office", **NO_INTERACTION}
         elif (location := self._get_location(my_row, rows)) != my_row["location"]:
             # 앉아 있던 의자의 주인이 돌아왔을 때만 비켜난 자리를 저장한다.
             state["location"] = location
@@ -105,7 +109,6 @@ class WorkplaceService:
             "position_x": position_x if is_free else None,
             "position_y": position_y if is_free else None,
             "is_away": False,
-            "interaction": None,
         }
         return self._save_and_build(rows, my_row, access_token, state)
 
@@ -121,9 +124,14 @@ class WorkplaceService:
         return self._save_and_build(rows, my_row, access_token, state)
 
     def interact(
-        self, email: str, access_token: str, interaction: InteractionKey, target_member_id: str
+        self,
+        email: str,
+        access_token: str,
+        interaction: InteractionKey,
+        target_member_id: str,
+        interaction_text: str | None = None,
     ) -> WorkplaceResponse:
-        """접속해 있는 다른 팀원에게 말을 걸거나 투닥거린다."""
+        """접속해 있는 다른 팀원에게 말을 걸거나 투닥거린다. 멀어져서 그만둘 때까지 이어진다."""
         rows, my_row = self._find_rows(email, access_token)
         target = next((row for row in rows if row["member_id"] == target_member_id), None)
         if target is None or target is my_row or not self._is_online(target):
@@ -131,8 +139,15 @@ class WorkplaceService:
         state = {
             "interaction": interaction,
             "interaction_with": target_member_id,
+            "interaction_text": interaction_text,
             "interaction_at": datetime.now(timezone.utc).isoformat(),
         }
+        return self._save_and_build(rows, my_row, access_token, state)
+
+    def stop_interaction(self, email: str, access_token: str, target_member_id: str) -> WorkplaceResponse:
+        """상대와 멀어지면 그만둔다. 그사이 다른 사람에게 새로 시작한 것은 그대로 둔다."""
+        rows, my_row = self._find_rows(email, access_token)
+        state = dict(NO_INTERACTION) if my_row["interaction_with"] == target_member_id else {}
         return self._save_and_build(rows, my_row, access_token, state)
 
     def change_role(self, email: str, access_token: str, role: RoleKey) -> WorkplaceResponse:
@@ -140,29 +155,38 @@ class WorkplaceService:
         rows, my_row = self._find_rows(email, access_token)
         return self._save_and_build(rows, my_row, access_token, {"role": role})
 
+    def change_character(self, email: str, access_token: str, character: CharacterKey) -> WorkplaceResponse:
+        """본인 캐릭터를 바꾼다. 다시 고를 때까지 다음 로그인에도 그대로 쓴다."""
+        rows, my_row = self._find_rows(email, access_token)
+        return self._save_and_build(rows, my_row, access_token, {"character": character})
+
     def get_chat(self, email: str, access_token: str) -> ChatResponse:
-        _, my_row = self._find_rows(email, access_token)
-        return self._build_chat(my_row, access_token)
+        rows, my_row = self._find_rows(email, access_token)
+        return self._build_chat(rows, my_row, access_token)
 
     def send_chat(self, email: str, access_token: str, content: str) -> ChatResponse:
         """메시지를 남기고 최근 대화를 돌려준다."""
-        _, my_row = self._find_rows(email, access_token)
+        rows, my_row = self._find_rows(email, access_token)
         self.repository.insert_message(access_token, my_row["member_id"], content)
-        return self._build_chat(my_row, access_token)
+        return self._build_chat(rows, my_row, access_token)
 
-    def _build_chat(self, my_row: dict, access_token: str) -> ChatResponse:
+    def _build_chat(self, rows: list[dict], my_row: dict, access_token: str) -> ChatResponse:
         names = {member_id: member_name for member_id, member_name, *_ in MEMBERS}
-        rows = self.repository.find_messages(access_token, CHAT_LIMIT)
+        characters = {row["member_id"]: row["character"] for row in rows}
+        roles = {row["member_id"]: row["role"] for row in rows}
+        messages = self.repository.find_messages(access_token, CHAT_LIMIT)
         return ChatResponse(
             messages=[
                 ChatMessage(
-                    message_id=row["message_id"],
-                    member_name=names.get(row["member_id"], "알 수 없음"),
-                    content=row["content"],
-                    created_at=row["created_at"],
-                    is_mine=row["member_id"] == my_row["member_id"],
+                    message_id=message["message_id"],
+                    member_name=names.get(message["member_id"], "알 수 없음"),
+                    character=characters.get(message["member_id"]),
+                    role=roles.get(message["member_id"]),
+                    content=message["content"],
+                    created_at=message["created_at"],
+                    is_mine=message["member_id"] == my_row["member_id"],
                 )
-                for row in reversed(rows)
+                for message in reversed(messages)
             ]
         )
 
@@ -180,19 +204,21 @@ class WorkplaceService:
 
         rows_by_id = {row["member_id"]: row for row in rows}
         members = []
-        for room, (member_id, _, character, room_name) in enumerate(MEMBERS):
+        for room, (member_id, _, room_name) in enumerate(MEMBERS):
             row = rows_by_id.get(member_id)
             if row is None:
                 continue
             is_online = self._is_online(row)
             location = self._get_location(row, rows) if is_online else "office"
             is_free = location == "free"
-            is_interacting = is_online and row["interaction"] and self._is_recent(row["interaction_at"], EFFECT_WINDOW)
+            is_emoting = is_online and row["emote"] and self._is_recent(row["emote_at"], EMOTE_WINDOW)
+            # 글이 없는 말 걸기는 말풍선에 글을 적기 전에 쓰던 옛 기록이다.
+            is_interacting = is_online and (row["interaction"] == "tussle" or row["interaction_text"])
             members.append(
                 WorkplaceMember(
                     member_id=member_id,
                     agent_name=row["agent_name"] or self._get_email_id(row["email"]),
-                    character=character,
+                    character=row["character"],
                     role=row["role"],
                     room_name=room_name,
                     room=room,
@@ -200,9 +226,12 @@ class WorkplaceService:
                     location=location,
                     position_x=row["position_x"] if is_free else None,
                     position_y=row["position_y"] if is_free else None,
-                    emote=row["emote"] if is_online and self._is_recent(row["emote_at"], EFFECT_WINDOW) else None,
+                    emote=row["emote"] if is_emoting else None,
+                    emote_at=row["emote_at"] if is_emoting else None,
                     interaction=MemberInteraction(
-                        interaction=row["interaction"], target_member_id=row["interaction_with"]
+                        interaction=row["interaction"],
+                        target_member_id=row["interaction_with"],
+                        interaction_text=row["interaction_text"],
                     )
                     if is_interacting
                     else None,

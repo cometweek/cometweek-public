@@ -3,7 +3,10 @@ from typing import Literal
 
 from pydantic import BaseModel
 
-CharacterKey = Literal["dog", "hamster", "koala", "duck"]
+CharacterKey = Literal[
+    "dog", "hamster", "koala", "duck", "otter", "hedgehog", "sheep", "red_panda", "pig", "tiger",
+    "bear", "squirrel", "rabbit", "cat", "fox", "penguin", "owl", "deer",
+]
 RoleKey = Literal["DEV", "DBA", "AA", "FE"]
 LocationKey = Literal[
     "office", "meeting", "sofa_1", "sofa_2", "sofa_3", "sofa_4", "coffee", "water", "snack",
@@ -19,6 +22,7 @@ PresenceKey = Literal["online", "offline", "meeting", "away"]
 class MemberInteraction(BaseModel):
     interaction: InteractionKey
     target_member_id: str
+    interaction_text: str | None  # 말 걸기 말풍선에 적은 글
 
 
 class WorkplaceMember(BaseModel):
@@ -33,7 +37,8 @@ class WorkplaceMember(BaseModel):
     position_x: int | None  # location이 free일 때만 있다.
     position_y: int | None
     emote: EmoteKey | None  # 방금 고른 감정. 잠시 뒤 사라진다.
-    interaction: MemberInteraction | None  # 방금 건 말이나 장난. 잠시 뒤 사라진다.
+    emote_at: datetime | None  # 감정을 고른 시각. 같은 감정을 다시 골랐는지 구분한다.
+    interaction: MemberInteraction | None  # 지금 걸고 있는 말이나 장난. 상대와 멀어지면 끝난다.
 
 
 class WorkplaceResponse(BaseModel):
@@ -49,6 +54,8 @@ class LeaveResponse(BaseModel):
 class ChatMessage(BaseModel):
     message_id: int
     member_name: str
+    character: CharacterKey | None  # 보낸 사람이 지금 고른 캐릭터
+    role: RoleKey | None  # 보낸 사람이 지금 고른 역할
     content: str
     created_at: datetime
     is_mine: bool

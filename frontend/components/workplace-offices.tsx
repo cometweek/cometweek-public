@@ -2,6 +2,14 @@ import type { ReactNode } from "react";
 
 export type RoleKey = "DEV" | "DBA" | "AA" | "FE";
 
+/** 화면에 보이는 역할 이름. */
+export const ROLE_LABELS: Record<RoleKey, string> = {
+  AA: "아키텍트",
+  DBA: "DBA",
+  DEV: "디벨로퍼",
+  FE: "퍼블리셔",
+};
+
 type Point = { x: number; y: number };
 
 export type Theme = {
