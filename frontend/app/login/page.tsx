@@ -9,7 +9,26 @@ import { LoginForm } from "@/components/login-form";
 import { PasswordChangeForm } from "@/components/password-change-form";
 import { Button } from "@/components/ui/button";
 import { FieldSeparator } from "@/components/ui/field";
+import { buildApiUrl } from "@/lib/api";
 import { useAppStore } from "@/store/app-store";
+
+/** 로그인한 사람이 처음 볼 화면. 작업장 팀원인지는 백엔드가 확인하고, 팀원이 아니면(403) 홈으로 보낸다. */
+async function getFirstPage(): Promise<"/workplace" | "/"> {
+  try {
+    const response = await fetch(buildApiUrl("/workplace/heartbeat"), {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        Authorization: `Bearer ${useAppStore.getState().accessToken ?? ""}`,
+      },
+      body: JSON.stringify({ is_away: false }),
+    });
+    return response.status === 403 ? "/" : "/workplace";
+  } catch {
+    // 연결 오류는 작업장 화면이 알려준다.
+    return "/workplace";
+  }
+}
 
 export default function LoginPage() {
   const router = useRouter();
@@ -24,7 +43,7 @@ export default function LoginPage() {
 
   const handleGoogleLogin = useCallback(
     async (credential: string) => {
-      if (await loginWithGoogle(credential)) router.push("/");
+      if (await loginWithGoogle(credential)) router.push(await getFirstPage());
     },
     [loginWithGoogle, router]
   );
@@ -32,14 +51,18 @@ export default function LoginPage() {
   async function handleLogin(credentials: { email: string; password: string }) {
     const ok = await login(credentials);
     if (ok) {
-      router.push("/");
+      router.push(await getFirstPage());
     }
+  }
+
+  async function openFirstPage() {
+    router.push(await getFirstPage());
   }
 
   if (mustChangePassword) {
     return (
       <main className="flex flex-1 items-center justify-center p-4">
-        <PasswordChangeForm onChanged={() => router.push("/")} />
+        <PasswordChangeForm onChanged={() => void openFirstPage()} />
       </main>
     );
   }
