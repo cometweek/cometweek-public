@@ -1,22 +1,33 @@
 "use client";
 
+import { useCallback } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { ArrowLeft } from "lucide-react";
-import { GoogleAdminLogin } from "@/components/google-admin-login";
+import { GoogleSignInButton, useGoogleClientId } from "@/components/google-sign-in-button";
 import { LoginForm } from "@/components/login-form";
 import { PasswordChangeForm } from "@/components/password-change-form";
 import { Button } from "@/components/ui/button";
+import { FieldSeparator } from "@/components/ui/field";
 import { useAppStore } from "@/store/app-store";
 
 export default function LoginPage() {
   const router = useRouter();
+  const google = useGoogleClientId();
   const login = useAppStore((state) => state.login);
+  const loginWithGoogle = useAppStore((state) => state.loginWithGoogle);
   const loggingIn = useAppStore((state) => state.loggingIn);
   const loginError = useAppStore((state) => state.loginError);
   const clearLoginError = useAppStore((state) => state.clearLoginError);
 
   const mustChangePassword = useAppStore((state) => state.pendingCredentials !== null);
+
+  const handleGoogleLogin = useCallback(
+    async (credential: string) => {
+      if (await loginWithGoogle(credential)) router.push("/");
+    },
+    [loginWithGoogle, router]
+  );
 
   async function handleLogin(credentials: { email: string; password: string }) {
     const ok = await login(credentials);
@@ -50,9 +61,27 @@ export default function LoginPage() {
           onLogin={handleLogin}
           error={loginError}
           submitting={loggingIn}
-          title="팀원 · 방문자 로그인"
-          description="등록된 이메일과 비밀번호를 입력하세요."
-          footer={<GoogleAdminLogin />}
+          title="멤버십 로그인"
+          description="멤버십에 등록된 Google 계정이나 이메일로 로그인합니다."
+          header={
+            <div className="flex flex-col gap-5">
+              <GoogleSignInButton {...google} onCredential={handleGoogleLogin} />
+              <FieldSeparator className="*:data-[slot=field-separator-content]:bg-card">이메일 로그인</FieldSeparator>
+            </div>
+          }
+          footer={
+            <div className="flex flex-col gap-5">
+              <FieldSeparator className="*:data-[slot=field-separator-content]:bg-card">관리자 전용</FieldSeparator>
+              <Button
+                variant="outline"
+                nativeButton={false}
+                className="w-full"
+                render={<Link href="/login/admin" onClick={clearLoginError} />}
+              >
+                관리자
+              </Button>
+            </div>
+          }
         />
       </div>
     </main>

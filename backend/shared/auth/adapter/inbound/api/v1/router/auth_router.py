@@ -4,10 +4,12 @@ from fastapi import APIRouter, Depends, HTTPException
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 
 from ..schema.auth_schema import (
+    AdminGoogleLoginRequest,
     AdminLoginRequest,
     AdminLoginResponse,
     GoogleLoginConfig,
     GoogleLoginRequest,
+    MemberLoginResponse,
     PasswordChangeRequest,
     PasswordChangeResponse,
     SignedInUser,
@@ -23,6 +25,7 @@ from ......use_cases.interactors.auth_interactor import (
     AuthService,
     GoogleLoginRequiredError,
     NotAdminError,
+    NotMemberError,
 )
 
 router = APIRouter()
@@ -47,13 +50,27 @@ def login_admin(data: AdminLoginRequest) -> AdminLoginResponse:
         raise HTTPException(status_code=403, detail=str(error)) from error
 
 
-@router.get("/admin/login/google")
+@router.get("/login/google")
 def get_google_login_config() -> GoogleLoginConfig:
     return AuthService().get_google_config()
 
 
+@router.post("/login/google")
+def login_member_with_google(data: GoogleLoginRequest) -> MemberLoginResponse:
+    try:
+        return AuthService().login_member_with_google(data.credential)
+    except AuthConfigError as error:
+        raise HTTPException(status_code=500, detail=str(error)) from error
+    except AuthUnavailableError as error:
+        raise HTTPException(status_code=502, detail=str(error)) from error
+    except NotMemberError as error:
+        raise HTTPException(status_code=403, detail=str(error)) from error
+    except AuthRejectedError as error:
+        raise HTTPException(status_code=401, detail=str(error)) from error
+
+
 @router.post("/admin/login/google")
-def login_admin_with_google(data: GoogleLoginRequest) -> AdminLoginResponse:
+def login_admin_with_google(data: AdminGoogleLoginRequest) -> AdminLoginResponse:
     try:
         return AuthService().login_admin_with_google(data.credential, data.password)
     except AuthConfigError as error:

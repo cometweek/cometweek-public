@@ -28,6 +28,8 @@ type AppState = {
   searchQuery: string;
   dateValue: string;
   login: (credentials: Credentials) => Promise<boolean>;
+  /** 구글이 준 증명서를 백엔드에 보내 멤버십 계정인지 확인받는다. */
+  loginWithGoogle: (credential: string) => Promise<boolean>;
   loginAdmin: (credentials: Credentials) => Promise<boolean>;
   /** 구글이 준 증명서를 백엔드에 보내 관리자인지 확인받는다. */
   loginAdminWithGoogle: (credential: string) => Promise<boolean>;
@@ -48,7 +50,7 @@ type AppState = {
 
 /** Send credentials to a FastAPI login endpoint and store the approved session. */
 async function requestLogin(
-  path: "/login" | "/admin/login" | "/admin/login/google" | "/login/password",
+  path: "/login" | "/admin/login" | "/login/google" | "/admin/login/google" | "/login/password",
   body: Credentials | { credential: string; password?: string } | { email: string; current_password: string; new_password: string },
   isAdmin: boolean,
   set: (partial: Partial<AppState>) => void
@@ -136,6 +138,7 @@ export const useAppStore = create<AppState>()(
       dateValue: "",
 
       login: (credentials) => requestLogin("/login", credentials, false, set),
+      loginWithGoogle: (credential) => requestLogin("/login/google", { credential }, false, set),
       loginAdmin: (credentials) => requestLogin("/admin/login", credentials, true, set),
       loginAdminWithGoogle: (credential) => requestLogin("/admin/login/google", { credential }, true, set),
       linkAdminGoogle: async (password) => {

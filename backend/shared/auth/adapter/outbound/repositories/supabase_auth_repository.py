@@ -15,7 +15,7 @@ class AuthRejectedError(Exception):
 
 
 class GoogleNotLinkedError(Exception):
-    """구글 계정이 아직 관리자 계정에 연결되지 않았을 때."""
+    """구글 계정과 연결된 Supabase 계정이 없을 때."""
 
 
 class PasswordNotAcceptedError(Exception):

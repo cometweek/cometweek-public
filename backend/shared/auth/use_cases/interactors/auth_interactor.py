@@ -7,6 +7,7 @@ from ...adapter.inbound.api.v1.schema.auth_schema import (
     AdminLoginResponse,
     AdminUser,
     GoogleLoginConfig,
+    MemberLoginResponse,
     PasswordChangeResponse,
     SignedInUser,
 )
@@ -14,6 +15,7 @@ from ...adapter.outbound.repositories.supabase_auth_repository import (
     AuthConfigError,
     AuthRejectedError,
     AuthRepository,
+    GoogleNotLinkedError,
     PasswordNotAcceptedError,
 )
 
@@ -22,6 +24,10 @@ ADMIN_EMAIL = "well@cometweek.com"
 
 class NotAdminError(Exception):
     """로그인은 유효하지만 관리자 계정이 아닐 때."""
+
+
+class NotMemberError(Exception):
+    """구글 계정은 유효하지만 Supabase에 등록된 이메일이 아닐 때."""
 
 
 class GoogleLoginRequiredError(Exception):
@@ -43,6 +49,19 @@ class AuthService:
 
     def get_google_config(self) -> GoogleLoginConfig:
         return GoogleLoginConfig(client_id=self.repository.google_client_id or None)
+
+    def login_member_with_google(self, credential: str) -> MemberLoginResponse:
+        """Supabase에 이미 있는 계정만 승인한다. 이메일이 같으면 Supabase가 그 계정에 구글을 연결한다.
+
+        없는 이메일을 거르는 일은 Supabase의 신규 가입 차단 설정이 맡는다. 가입을 허용하면 누구나 들어올 수 있다.
+        """
+        try:
+            response = self.repository.sign_in_with_google(credential)
+        except GoogleNotLinkedError as error:
+            raise NotMemberError("멤버십에 등록된 구글 계정이 아닙니다.") from error
+        if not response.user or not response.session:
+            raise AuthRejectedError("슈파베이스 인증 승인을 받지 못했습니다.")
+        return MemberLoginResponse(ok=True, access_token=response.session.access_token)
 
     def login_admin_with_google(self, credential: str, password: str | None) -> AdminLoginResponse:
         """관리자의 구글 계정만 승인한다. 비밀번호가 오면 관리자 계정에 구글 계정을 먼저 연결한다."""
@@ -94,9 +113,6 @@ class AuthService:
         user = self.repository.find_user(access_token)
         if not user or not user.email or not user.email_confirmed_at:
             raise AuthRejectedError("토큰이 승인되지 않았습니다.")
-        # 구글 로그인은 관리자 전용이다. 팀원은 이메일이 같아도 비밀번호로만 들어온다.
-        if self._is_google_login(access_token) and not self._is_admin(user.email):
-            raise AuthRejectedError("구글 로그인은 관리자만 쓸 수 있습니다.")
         return SignedInUser(email=user.email.strip().lower(), access_token=access_token)
 
     def _is_google_login(self, access_token: str) -> bool:

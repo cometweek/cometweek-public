@@ -25,6 +25,8 @@ type LoginFormProps = React.ComponentProps<"div"> & {
   submitting?: boolean
   title?: string
   description?: string
+  /** 이메일 입력칸 위에 붙이는 다른 로그인 방법. */
+  header?: React.ReactNode
   /** 로그인 단추 아래에 붙이는 다른 로그인 방법. */
   footer?: React.ReactNode
 }
@@ -36,6 +38,7 @@ export function LoginForm({
   submitting = false,
   title = "Login to your account",
   description = "Enter your email below to login to your account",
+  header,
   footer,
   ...props
 }: LoginFormProps) {
@@ -58,10 +61,11 @@ export function LoginForm({
           </CardDescription>
         </CardHeader>
         <CardContent>
+          {header && <div className="mb-5">{header}</div>}
           <form onSubmit={handleSubmit}>
             <FieldGroup>
               <Field>
-                <FieldLabel htmlFor="email">Email</FieldLabel>
+                <FieldLabel htmlFor="email">이메일</FieldLabel>
                 <Input
                   id="email"
                   type="email"
@@ -74,12 +78,12 @@ export function LoginForm({
               </Field>
               <Field>
                 <div className="flex items-center">
-                  <FieldLabel htmlFor="password">Password</FieldLabel>
+                  <FieldLabel htmlFor="password">비밀번호</FieldLabel>
                   <a
                     href="#"
                     className="ml-auto inline-block text-sm underline-offset-4 hover:underline"
                   >
-                    Forgot your password?
+                    비밀번호 찾기
                   </a>
                 </div>
                 <Input
@@ -98,7 +102,7 @@ export function LoginForm({
               )}
               <Field>
                 <Button type="submit" disabled={submitting}>
-                  {submitting ? "Logging in..." : "Login"}
+                  {submitting ? "로그인하는 중..." : "로그인"}
                 </Button>
               </Field>
             </FieldGroup>

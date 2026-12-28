@@ -8,6 +8,9 @@ class AdminLoginRequest(BaseModel):
 
 class GoogleLoginRequest(BaseModel):
     credential: str = Field(min_length=1, max_length=4096)  # 구글이 발급한 ID 토큰
+
+
+class AdminGoogleLoginRequest(GoogleLoginRequest):
     password: str | None = Field(default=None, min_length=1, max_length=72)  # 처음 한 번 계정을 연결할 때만 쓴다.
 
 
@@ -23,6 +26,11 @@ class AdminUser(BaseModel):
 class AdminLoginResponse(BaseModel):
     ok: bool
     user: AdminUser
+    access_token: str
+
+
+class MemberLoginResponse(BaseModel):
+    ok: bool
     access_token: str
 
 
