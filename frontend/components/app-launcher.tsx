@@ -4,7 +4,7 @@ import { useState } from "react";
 import Image from "next/image";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { Grip, LogOut } from "lucide-react";
+import { Armchair, Grip, LogOut } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import {
   Popover,
@@ -138,6 +138,17 @@ export function AppLauncher() {
               </Link>
             )}
           </li>
+          {/* 팀원인지는 백엔드가 확인한다. 로그인 정보(sessionStorage)가 이어지게 같은 창에서 연다. */}
+          {loggedIn && (
+            <li>
+              <Link href="/workplace" onClick={() => setOpen(false)} className={itemClassName}>
+                <span className={iconClassName}>
+                  <Armchair className="size-6" aria-hidden="true" />
+                </span>
+                <span>작업장</span>
+              </Link>
+            </li>
+          )}
           {LAUNCHER_PAGES.map(({ name, href, icon }) => (
             <li key={href}>
               <Link
