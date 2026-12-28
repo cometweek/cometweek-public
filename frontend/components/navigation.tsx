@@ -7,12 +7,14 @@ import {
   ArrowLeft,
   ArrowRight,
   AtSign,
+  LogOut,
   Mail,
   Menu,
   Moon,
   RotateCw,
   Search,
   Sun,
+  UserRound,
 } from "lucide-react";
 import { AiToolsMenu } from "@/components/ai-tools-menu";
 import { AppLauncher } from "@/components/app-launcher";
@@ -111,6 +113,9 @@ export function NavigationHeader() {
   const darkMode = useAppStore((state) => state.darkMode);
   const toggleDarkMode = useAppStore((state) => state.toggleDarkMode);
   const isAdmin = useAppStore((state) => state.isAdmin);
+  const loggedIn = useAppStore((state) => state.loggedIn);
+  const logout = useAppStore((state) => state.logoutAllWindows);
+  const clearLoginError = useAppStore((state) => state.clearLoginError);
 
   function handleBack() {
     router.back();
@@ -264,6 +269,34 @@ export function NavigationHeader() {
           )}
         </Button>
         <AppLauncher />
+        {loggedIn ? (
+          <Button
+            type="button"
+            variant="outline"
+            size="icon"
+            aria-label="로그아웃"
+            title="로그아웃"
+            onClick={() => {
+              logout();
+              router.push("/");
+            }}
+            className="size-11 border-border bg-background text-foreground hover:bg-muted"
+          >
+            <LogOut className="size-6" aria-hidden="true" />
+          </Button>
+        ) : (
+          <Button
+            variant="outline"
+            size="icon"
+            nativeButton={false}
+            aria-label="로그인"
+            title="로그인"
+            className="size-11 border-border bg-background text-foreground hover:bg-muted"
+            render={<Link href="/login" onClick={clearLoginError} />}
+          >
+            <UserRound className="size-6" aria-hidden="true" />
+          </Button>
+        )}
       </div>
       {menuOpen && (
         <div className="absolute top-full left-6 z-50 mt-3">

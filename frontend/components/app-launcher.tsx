@@ -3,8 +3,7 @@
 import { useState } from "react";
 import Image from "next/image";
 import Link from "next/link";
-import { useRouter } from "next/navigation";
-import { Grip, LogOut } from "lucide-react";
+import { Grip } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import {
   Popover,
@@ -12,21 +11,6 @@ import {
   PopoverTitle,
   PopoverTrigger,
 } from "@/components/ui/popover";
-import { useAppStore } from "@/store/app-store";
-
-function PersonFilledIcon() {
-  return (
-    <svg
-      viewBox="0 0 24 24"
-      fill="currentColor"
-      className="size-6 shrink-0"
-      aria-hidden="true"
-    >
-      <circle cx="12" cy="7.5" r="4" />
-      <path d="M4.5 20a7.5 7 0 0 1 15 0Z" />
-    </svg>
-  );
-}
 
 function ChartTrendIcon() {
   return (
@@ -70,10 +54,6 @@ const LAUNCHER_PAGES = [
 
 export function AppLauncher() {
   const [open, setOpen] = useState(false);
-  const router = useRouter();
-  const loggedIn = useAppStore((state) => state.loggedIn);
-  const logout = useAppStore((state) => state.logoutAllWindows);
-  const clearLoginError = useAppStore((state) => state.clearLoginError);
 
   const itemClassName =
     "flex w-full flex-col items-center gap-1.5 rounded-xl px-2 py-3 text-xs font-medium text-foreground transition-colors hover:bg-muted";
@@ -106,38 +86,6 @@ export function AppLauncher() {
           페이지
         </PopoverTitle>
         <ul className="grid grid-cols-3 gap-1">
-          <li>
-            {loggedIn ? (
-              <button
-                type="button"
-                onClick={() => {
-                  logout();
-                  setOpen(false);
-                  router.push("/");
-                }}
-                className={itemClassName}
-              >
-                <span className={iconClassName}>
-                  <LogOut className="size-5" aria-hidden="true" />
-                </span>
-                <span>로그아웃</span>
-              </button>
-            ) : (
-              <Link
-                href="/login"
-                onClick={() => {
-                  clearLoginError();
-                  setOpen(false);
-                }}
-                className={itemClassName}
-              >
-                <span className={iconClassName}>
-                  <PersonFilledIcon />
-                </span>
-                <span>로그인</span>
-              </Link>
-            )}
-          </li>
           {LAUNCHER_PAGES.map(({ name, href, icon }) => (
             <li key={href}>
               <Link
