@@ -23,7 +23,9 @@ async function getFirstPage(): Promise<"/workplace" | "/"> {
       },
       body: JSON.stringify({ is_away: false }),
     });
-    return response.status === 403 ? "/" : "/workplace";
+    if (response.status !== 403) return "/workplace";
+    useAppStore.setState({ workplaceDenied: true });
+    return "/";
   } catch {
     // 연결 오류는 작업장 화면이 알려준다.
     return "/workplace";

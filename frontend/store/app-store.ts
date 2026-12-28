@@ -5,6 +5,7 @@ import { buildApiUrl } from "@/lib/api";
 type LoginResponse = {
   ok?: boolean;
   must_change_password?: boolean;
+  is_admin?: boolean;
   access_token?: string;
   detail?: unknown;
 };
@@ -14,6 +15,8 @@ type Credentials = { email: string; password: string };
 type AppState = {
   loggedIn: boolean;
   isAdmin: boolean;
+  /** 백엔드가 작업장 팀원이 아니라고 답한 계정. 작업장 버튼을 숨길 때만 쓴다. */
+  workplaceDenied: boolean;
   accessToken: string | null;
   authHydrated: boolean;
   loggingIn: boolean;
@@ -81,7 +84,8 @@ async function requestLogin(
 
     set({
       loggedIn: true,
-      isAdmin,
+      isAdmin: isAdmin || data.is_admin === true,
+      workplaceDenied: false,
       accessToken: data.access_token,
       pendingCredentials: null,
       pendingGoogleCredential: null,
@@ -125,6 +129,7 @@ export const useAppStore = create<AppState>()(
     (set, get) => ({
       loggedIn: false,
       isAdmin: false,
+      workplaceDenied: false,
       accessToken: null,
       authHydrated: false,
       loggingIn: false,
@@ -158,6 +163,7 @@ export const useAppStore = create<AppState>()(
         set({
           loggedIn: false,
           isAdmin: false,
+          workplaceDenied: false,
           accessToken: null,
           loginError: null,
           pendingCredentials: null,
@@ -185,6 +191,7 @@ export const useAppStore = create<AppState>()(
       partialize: (state) => ({
         loggedIn: state.loggedIn,
         isAdmin: state.isAdmin,
+        workplaceDenied: state.workplaceDenied,
         accessToken: state.accessToken,
       }),
       skipHydration: true,

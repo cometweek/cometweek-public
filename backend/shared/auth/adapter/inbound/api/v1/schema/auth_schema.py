@@ -31,6 +31,7 @@ class AdminLoginResponse(BaseModel):
 
 class MemberLoginResponse(BaseModel):
     ok: bool
+    is_admin: bool  # 관리자 화면까지 쓸 수 있는 로그인인지
     access_token: str
 
 

@@ -4,6 +4,7 @@ import Image from "next/image";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import {
+  Armchair,
   ArrowLeft,
   ArrowRight,
   AtSign,
@@ -116,6 +117,7 @@ export function NavigationHeader() {
   const loggedIn = useAppStore((state) => state.loggedIn);
   const logout = useAppStore((state) => state.logoutAllWindows);
   const clearLoginError = useAppStore((state) => state.clearLoginError);
+  const showsWorkplace = useAppStore((state) => state.loggedIn && !state.workplaceDenied) && pathname === "/";
 
   function handleBack() {
     router.back();
@@ -130,7 +132,7 @@ export function NavigationHeader() {
   }
 
   return (
-    <header className="sticky top-0 z-40 grid grid-cols-1 items-center gap-[18px] border-b border-border bg-background px-6 py-[18px] md:grid-cols-[minmax(max-content,1fr)_minmax(200px,420px)_minmax(max-content,1fr)]">
+    <header className="sticky top-0 z-40 grid grid-cols-1 items-center gap-[18px] border-b border-border bg-background px-6 py-[18px] md:grid-cols-[minmax(max-content,1fr)_minmax(120px,420px)_minmax(max-content,1fr)]">
       <div className="flex min-w-0 items-center gap-3">
         <Button
           type="button"
@@ -251,6 +253,18 @@ export function NavigationHeader() {
             render={<Link href={onAdminPage ? "/" : "/admin"} />}
           >
             {onAdminPage ? "홈" : "관리자"}
+          </Button>
+        )}
+        {showsWorkplace && (
+          <Button
+            variant="outline"
+            nativeButton={false}
+            aria-label="작업장"
+            className="h-11 min-w-11 border-border bg-background px-2.5 text-foreground hover:bg-muted lg:px-4"
+            render={<Link href="/workplace" />}
+          >
+            <Armchair className="size-5" aria-hidden="true" />
+            <span className="hidden lg:inline">작업장</span>
           </Button>
         )}
         <Button

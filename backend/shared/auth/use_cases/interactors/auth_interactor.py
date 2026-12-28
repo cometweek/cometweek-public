@@ -61,7 +61,10 @@ class AuthService:
             raise NotMemberError("멤버십에 등록된 구글 계정이 아닙니다.") from error
         if not response.user or not response.session:
             raise AuthRejectedError("슈파베이스 인증 승인을 받지 못했습니다.")
-        return MemberLoginResponse(ok=True, access_token=response.session.access_token)
+        access_token = response.session.access_token
+        # 관리자 API가 토큰을 확인하는 기준(verify_admin)과 같아야 한다.
+        is_admin = self._is_admin(response.user.email) and self._is_google_login(access_token)
+        return MemberLoginResponse(ok=True, is_admin=is_admin, access_token=access_token)
 
     def login_admin_with_google(self, credential: str, password: str | None) -> AdminLoginResponse:
         """관리자의 구글 계정만 승인한다. 비밀번호가 오면 관리자 계정에 구글 계정을 먼저 연결한다."""

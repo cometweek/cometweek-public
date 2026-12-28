@@ -143,6 +143,7 @@ function useWorkplace() {
           setData(result);
           setError(null);
         } else {
+          if (response.status === 403) useAppStore.setState({ workplaceDenied: true });
           setError({ message: result.detail ?? "작업장을 불러오지 못했습니다.", forbidden: response.status === 403 });
         }
       } catch {
