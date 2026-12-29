@@ -2,7 +2,7 @@
 
 import Image from "next/image";
 import Link from "next/link";
-import { Calendar, Cctv, ImageIcon } from "lucide-react";
+import { Calendar, ImageIcon } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import {
   Card,
@@ -15,22 +15,11 @@ import { useAppStore } from "@/store/app-store";
 
 const HERO_IMAGE_PATH = "/images/tweek-hero.png";
 
-const IMAGE_ICON_CLASS_NAME =
-  "size-7 shrink-0 object-contain dark:brightness-0 dark:invert";
-
 const PROJECT_CARDS = [
   {
     title: "타이타닉 생존 분석",
     href: "/titanic",
-    icon: (
-      <Image
-        src="/assets/titanic-icon.png"
-        alt=""
-        width={28}
-        height={28}
-        className={IMAGE_ICON_CLASS_NAME}
-      />
-    ),
+    image: "/assets/penguin-titanic.webp",
     tags: ["머신러닝", "생존 예측"],
     description:
       "승객의 등급, 성별, 나이 등 데이터를 바탕으로 생존 확률을 예측하고 핵심 변수를 분석합니다.",
@@ -38,15 +27,7 @@ const PROJECT_CARDS = [
   {
     title: "사주 풀이",
     href: "/saju",
-    icon: (
-      <Image
-        src="/assets/saju-icon.png"
-        alt=""
-        width={28}
-        height={28}
-        className={IMAGE_ICON_CLASS_NAME}
-      />
-    ),
+    image: "/assets/bear-saju-card.webp",
     tags: ["라이프", "운세 분석"],
     description:
       "생년월일시를 바탕으로 사주팔자를 풀이하고 성향과 흐름을 쉽게 확인할 수 있습니다.",
@@ -54,7 +35,7 @@ const PROJECT_CARDS = [
   {
     title: "범죄·CCTV 사각지대 분석",
     href: "/crime-cctv",
-    icon: <Cctv className="size-7 shrink-0" aria-hidden="true" />,
+    image: "/assets/dog-detective.webp",
     tags: ["공공데이터", "지리 시각화"],
     description:
       "지역별 범죄 발생률과 CCTV 설치 현황을 비교해 추가 설치가 시급한 취약 지역을 파악합니다.",
@@ -122,16 +103,23 @@ export function MainHome({ heroImageAvailable }: { heroImageAvailable: boolean }
           </div>
 
           <ul className="grid w-full grid-cols-1 gap-6 md:grid-cols-3">
-            {PROJECT_CARDS.map(({ title, href, icon, tags, description }) => (
+            {PROJECT_CARDS.map(({ title, href, image, tags, description }) => (
               <li key={href}>
                 <Link href={href} className="group block h-full rounded-xl">
-                  <Card className="h-full transition-all duration-200 group-hover:-translate-y-1 group-hover:shadow-lg group-hover:ring-2 group-hover:ring-foreground/40 group-focus-visible:ring-2 group-focus-visible:ring-foreground/40">
+                  <Card className="h-full overflow-visible transition-all duration-200 group-hover:-translate-y-1 group-hover:shadow-lg group-hover:ring-2 group-hover:ring-foreground/40 group-focus-visible:ring-2 group-focus-visible:ring-foreground/40">
                     <CardHeader className="gap-3">
-                      <CardTitle className="flex items-center gap-2.5 text-lg font-semibold">
-                        {icon}
+                      {/* 캐릭터는 카드 왼쪽 위로 삐져나오고, 몸 아래쪽은 태그 뒤로 들어간다. */}
+                      <CardTitle className="relative flex min-h-7 items-center pl-17 text-lg font-semibold break-keep">
+                        <Image
+                          src={image}
+                          alt=""
+                          width={390}
+                          height={380}
+                          className="pointer-events-none absolute -bottom-[30px] -left-[33px] h-auto w-[97px] max-w-none"
+                        />
                         {title}
                       </CardTitle>
-                      <div className="flex flex-wrap gap-1.5">
+                      <div className="relative flex flex-wrap gap-1.5">
                         {tags.map((tag) => (
                           <Badge key={tag} variant="secondary">
                             {tag}
