@@ -127,4 +127,8 @@
     @apply font-sans;
     scrollbar-gutter: stable;
     }
+  /* 배경 그림 위에 바로 놓이는 제목과 설명이 밝은 구름과 겹쳐도 읽히게 한다. */
+  .dark main :is(h1, header p) {
+    text-shadow: 0 0 3px var(--background), 0 0 6px var(--background), 0 0 12px var(--background), 0 0 20px var(--background);
+    }
 }

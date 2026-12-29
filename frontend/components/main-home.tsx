@@ -76,7 +76,7 @@ export function MainHome({ heroImageAvailable }: { heroImageAvailable: boolean }
               onChange={(event) => setDateValue(event.target.value)}
               placeholder="  /  /  "
               aria-label="날짜 입력"
-              className="h-9 w-28 rounded-none border-foreground/70 text-center font-mono text-sm"
+              className="h-9 w-28 rounded-none border-foreground/70 text-center font-mono text-sm dark:bg-background"
             />
             <Calendar
               className="size-6 shrink-0 text-foreground"

@@ -44,7 +44,7 @@ export function PageBreadcrumb() {
 
   return (
     <nav aria-label="현재 위치" className="px-6 pt-4 text-xs text-muted-foreground">
-      <ol className="flex flex-wrap items-center gap-1">
+      <ol className="flex w-fit flex-wrap items-center gap-1 dark:-mx-2.5 dark:-my-1 dark:rounded-full dark:bg-background/85 dark:px-2.5 dark:py-1">
         {crumbs.map((crumb, index) => {
           const isLast = index === crumbs.length - 1;
           return (
